@@ -42,6 +42,7 @@ function fixPicture(p) {
   p = p && typeof p === "object" ? p : newPicture();
   if (!Array.isArray(p.items)) p.items = [];
   if (!p.page) p.page = "white";
+  if (!p.signature || typeof p.signature !== "object" || !p.signature.text) p.signature = null;
   if (!p.next) p.next = p.items.reduce(function (m, it) { return Math.max(m, (it.id || 0) + 1); }, 1);
   return p;
 }
@@ -160,6 +161,7 @@ function itemsAt(p, px, py, reach) {
 }
 function hereWords(p, x, y) {
   var at = itemsAt(p, x, y);
+  if (p.signature) { var sb = signatureBox(p.signature); if (x >= sb.x0 - 2 && x <= sb.x1 + 2 && y >= sb.y0 - 2 && y <= sb.y1 + 2) return "Here: your signature, \"" + p.signature.text + "\"." + (at.length ? " Also " + itemName(at[0], p) + "." : ""); }
   if (!at.length) return "Nothing here, just the " + colorName(p.page) + " page.";
   return "Here: " + at.slice(0, 3).map(function (it) { return itemName(it, p); }).join("; ") + ".";
 }
@@ -242,6 +244,24 @@ function itemName(it, p) {
   var c = center(it);
   return article(words.concat([name]).join(" ")) + (coloredIn ? " colored in " + colorName(it.fillColor) : "") + " " + placeWords(c[0], c[1]);
 }
+// ---- The artist's signature: kept apart from the drawing, so erasing and coloring never touch it --
+var SIGN_CORNERS = [["bottomright", "Bottom right"], ["bottomleft", "Bottom left"], ["topright", "Top right"], ["topleft", "Top left"]];
+var SIGN_SIZE = 5;
+function cornerWords(id) { return { bottomright: "the bottom right corner", bottomleft: "the bottom left corner", topright: "the top right corner", topleft: "the top left corner" }[id] || "the bottom right corner"; }
+function signatureBox(sig) {
+  var tw = sig.text.length * SIGN_SIZE * 0.56, right = sig.corner !== "bottomleft" && sig.corner !== "topleft", top = sig.corner === "topright" || sig.corner === "topleft";
+  var x = right ? PAGE - 4 - tw / 2 : 4 + tw / 2, y = top ? 3 + SIGN_SIZE / 2 : PAGE - 3 - SIGN_SIZE / 2;
+  return { x: x, y: y, x0: x - tw / 2, x1: x + tw / 2, y0: y - SIGN_SIZE / 2, y1: y + SIGN_SIZE / 2 };
+}
+// Signs the picture (an empty name takes the signature off). Returns the words to say.
+function signPicture(p, text, corner, color) {
+  text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!text) { var had = !!p.signature; p.signature = null; p.changed = Date.now(); return had ? "Your signature is off the picture." : "There is no signature to take off."; }
+  if (!cornerWords(corner) || !SIGN_CORNERS.some(function (c) { return c[0] === corner; })) corner = "bottomright";
+  p.signature = { text: text, corner: corner, color: color || "black" }; p.changed = Date.now();
+  return "You signed your picture \"" + text + "\" in " + colorName(p.signature.color) + ", in " + cornerWords(corner) + ".";
+}
+function signatureWords(p) { return p.signature ? "It is signed \"" + p.signature.text + "\" in " + cornerWords(p.signature.corner) + "." : ""; }
 // The color you see most: the inside of a colored-in thing, otherwise its line.
 function mainColor(it) { return it.fill && it.fillColor ? it.fillColor : it.color; }
 // Things that have an inside, so they can be colored in.
@@ -370,6 +390,7 @@ function describePicture(p) {
   out.push(spread > 0.6 ? "Your drawing fills most of the page." : spread > 0.2 ? "Your drawing covers part of the page, mostly " + placeWords((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2) + "." : "Your drawing is small, " + placeWords((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2) + ".");
   var cols = []; p.items.forEach(function (it) { [it.color, it.fill ? it.fillColor : null].forEach(function (id) { if (!id) return; var c = colorName(id); if (cols.indexOf(c) < 0) cols.push(c); }); });
   out.push("Colors: " + joinWords(cols) + ".");
+  if (p.signature) out.push(signatureWords(p));
   return { summary: out.join(" "), lines: lines };
 }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -399,6 +420,7 @@ var HELP_TEXT = [
   "More keys on the drawing page: the number pad moves the pen too. B changes the page color. P picks the pen, S the shapes. E turns on erasing, and X exploring. The square brackets jump from one thing you drew to the next. G goes to Draw It. Insert or slash starts writing words: type them, then Enter writes them where the pen is. Zero jumps to the middle. Escape lifts the pen, or goes back.",
   "Draw It: type what you want, like \"a red house with a sun and two trees on green grass\", or \"a snowman and three stars at night\", then press Draw It. It knows houses, trees, flowers, people, dogs, cats, cars, snowmen, mountains, the sun and moon, clouds, stars, birds, kites, balloons, rainbows, hearts, balls, apples, boats, fish, butterflies, smiley faces, shapes, grass, sky, water and roads, with colors, sizes like big and small, numbers, and places like top left.",
   "Coloring: every color has its own key. Hold Shift and press it: Shift+R red, Shift+O orange, Shift+Y yellow, Shift+G green, Shift+L light green, Shift+B blue, Shift+S light blue, like the sky, Shift+P purple, Shift+I pink, Shift+N brown, Shift+A gray, Shift+K black, Shift+W white. Then you are asked where you want the color: the thing at the pen first, then the whole page, your pen, and every other thing in your picture. Up and down arrows go through the choices, Enter picks one, or press its number. A shape or a closed shape you drew is colored in and keeps its outline; a line or words change color. The Color in button does the same with a touch or a mouse.",
+  "Your signature: N signs your drawing, or press Sign my drawing. Type your signature, choose a corner and a color, then press Sign it. You can also choose to sign every drawing for you when you press I'm done. Erasing and coloring never touch your signature, and the description says it is signed.",
   "Wallpaper and screen saver: when you are done, or in My drawings, Use as my wallpaper puts your picture on your desktop or phone, and Use in my screen saver adds it to your screen saver's pictures. In a web browser or on an iPhone, Save as a picture file, then choose it in your wallpaper settings.",
   "Your drawings are kept in My drawings, for each person."
 ].join("\n\n");
@@ -691,6 +713,11 @@ function paintOps(p) {
     var edge = it.fill && inner === it.color && (it.color === p.page || it.color === "white") ? "#8a8f98" : colorHex(it.color);
     ops.push({ op: "path", pts: pts, color: colorHex(inner), edge: edge, fill: it.fill && closed, width: it.width, closed: closed });
   });
+  if (p.signature) {
+    var sb = signatureBox(p.signature), sc = p.signature.color === p.page ? (p.page === "black" ? "white" : "black") : p.signature.color;
+    var light = { white: 1, yellow: 1, lightgreen: 1, lightblue: 1, pink: 1 }[sc];
+    ops.push({ op: "text", text: p.signature.text, x: sb.x, y: sb.y, size: SIGN_SIZE, color: colorHex(sc), font: "signature", halo: light ? "#222222" : "#ffffff" });
+  }
   return ops;
 }
 // Where the page goes in a picture of w by h pixels: the page is square and centered.

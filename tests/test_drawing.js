@@ -4,7 +4,7 @@
 const { GLib } = imports.gi;
 const HERE = GLib.path_get_dirname(imports.system.programPath || imports.system.programInvocationName);
 const read = p => new TextDecoder().decode(GLib.file_get_contents(GLib.build_filenamev([HERE, p]))[1]);
-const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex})");
+const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS})");
 let n = 0, bad = 0;
 function ok(c, msg) { n++; if (!c) { bad++; print("FAILED: " + msg); } }
 const P = NS.newPicture;
@@ -91,6 +91,20 @@ ch = NS.colorChoices(p, 5, 5, "red"); ok(!ch[0].near && ch[0].kind === "page", "
 p = P(); let hs = NS.startStroke(p, 50, 10, "black", "medium"); for (let i = 1; i <= 40; i++) NS.addPoint(hs, 50 + 12 * Math.sin(i / 40 * 2 * Math.PI), 22 - 12 * Math.cos(i / 40 * 2 * Math.PI));
 ok(NS.canColorIn(hs) && NS.itemsAround(p, 50, 22)[0] === hs, "hand-drawn circle has an inside");
 NS.applyColor(p, NS.colorChoices(p, 50, 22, "yellow")[0], "yellow"); ok(NS.paintOps(p)[0].fill && /a sun/.test(NS.describeText(p)), NS.describeText(p));
+// the artist's signature
+p = P(); NS.addShape(p, "circle", 50, 50, "big", "black", false, "medium");
+let sw = NS.signPicture(p, "  Amy   Lee ", "bottomright", "purple");
+ok(p.signature.text === "Amy Lee" && /You signed your picture "Amy Lee" in purple, in the bottom right corner/.test(sw), sw);
+ok(/It is signed "Amy Lee" in the bottom right corner\./.test(NS.describeText(p)), NS.describeText(p));
+let sb = NS.signatureBox(p.signature); ok(sb.x1 <= 100 && sb.y1 <= 100 && sb.x0 > 50 && sb.y0 > 85, "bottom right, on the page: " + JSON.stringify(sb));
+let sop = NS.paintOps(p).pop(); ok(sop.op === "text" && sop.font === "signature" && sop.text === "Amy Lee" && sop.color === NS.colorHex("purple"), "signature is painted");
+ok(p.items.length === 1 && NS.itemsAt(p, sb.x, sb.y).length === 0, "the signature is not a thing to erase or color");
+ok(/your signature, "Amy Lee"/.test(NS.hereWords(p, sb.x, sb.y)), NS.hereWords(p, sb.x, sb.y));
+for (const c of NS.SIGN_CORNERS) { NS.signPicture(p, "A very long signature name here", c[0], "black"); const b = NS.signatureBox(p.signature); ok(b.x0 >= 0 && b.x1 <= 100 && b.y0 >= 0 && b.y1 <= 100, c[0] + " fits"); }
+NS.signPicture(p, "Amy", "nowhere", "black"); ok(p.signature.corner === "bottomright", "unknown corner: bottom right");
+p.page = "black"; ok(NS.paintOps(p).pop().color === NS.colorHex("white"), "black signature on a black page shows in white");
+ok(/off the picture/.test(NS.signPicture(p, "", "bottomright", "black")) && p.signature === null && !/signed/.test(NS.describeText(p)), "take it off");
+ok(NS.fixPicture({ items: [], signature: { text: "" } }).signature === null && NS.fixPicture({ items: [] }).signature === null, "old pictures have no signature");
 // saved drawings
 const sv = NS.fixSave({}); p = P(); NS.addShape(p, "heart", 50, 50, "big", "red", true, "thin");
 const kept = NS.storePicture(sv, p); ok(sv.pictures.length === 1 && kept.title === "Drawing 1", "stored");

@@ -10,7 +10,7 @@ const KEY = "sonadrawing";
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.users) return v; } catch (e) { /* none yet */ } return { last: null, users: {} }; }
 const P = load();
 function persist() { if (!user) return; try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { say("Could not save. The storage for this app may be full.", true); } }
-const DEFAULTS = { speech: true, rate: 1, sounds: true, effectsVolume: 70, tones: true, big: false, contrast: false };
+const DEFAULTS = { speech: true, rate: 1, sounds: true, effectsVolume: 70, tones: true, big: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
 function fillSettings(s) { s = s || {}; for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k]; return s; }
 let user = null, S = fillSettings({}), guestSave = newSave();
 const prof = () => user ? P.users[user] : null;
@@ -154,7 +154,7 @@ function drawPage(note, short) {
     btn("↙ Down left", () => move(-1, 1)), btn("↓ Down", () => move(0, 1)), btn("↘ Down right", () => move(1, 1))]);
   pad.children[4].id = "penbtn";
   const actions = row([btn("Put the shape here", stampShape, "Enter"), btn("Where am I?", whereAmI, "W"), btn("Erase what is here", eraseHere, "Delete"),
-    btn("Undo", undo, "Control+Z"), btn("Redo", redo, "Control+Y"), btn("Describe my picture", () => describeNow(), "D"), btn("Color in", colorPickPage, "Hold Shift and press a color's key, like Shift+R for red")]);
+    btn("Undo", undo, "Control+Z"), btn("Redo", redo, "Control+Y"), btn("Describe my picture", () => describeNow(), "D"), btn("Color in", colorPickPage, "Hold Shift and press a color's key, like Shift+R for red"), btn("Sign my drawing", () => signPage(() => drawPage("Back to the drawing.", true)), "N")]);
   const [dl, di] = field("Describe what to draw, for example: a red house, a sun and two trees", "drawit");
   const drawIt = btn("Draw It", () => drawIt_(di));
   di.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); drawIt_(di); } });
@@ -193,7 +193,7 @@ function paintTo(c, p, w, h) {
   c.save(); c.translate(f.x, f.y); c.scale(f.scale, f.scale); c.lineCap = "round"; c.lineJoin = "round";
   for (const o of paintOps(p)) {
     if (o.op === "dot") { c.fillStyle = o.color; c.beginPath(); c.arc(o.x, o.y, o.r, 0, Math.PI * 2); c.fill(); continue; }
-    if (o.op === "text") { c.fillStyle = o.color; c.font = "bold " + o.size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(o.text, o.x, o.y); continue; }
+    if (o.op === "text") { c.fillStyle = o.color; c.font = o.font === "signature" ? "italic " + o.size + "px \x27Brush Script MT\x27, \x27URW Chancery L\x27, cursive" : "bold " + o.size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; if (o.halo) { c.strokeStyle = o.halo; c.lineWidth = 0.9; c.strokeText(o.text, o.x, o.y); } c.fillText(o.text, o.x, o.y); continue; }
     c.beginPath(); o.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (o.closed) c.closePath();
     if (o.fill) { c.fillStyle = o.color; c.fill(); }
     c.strokeStyle = o.edge || o.color; c.lineWidth = o.width; c.stroke();
@@ -318,6 +318,7 @@ function canvasKey(e) {
     b: () => { keep(); pic.page = PAGE_COLORS[(PAGE_COLORS.indexOf(pic.page) + 1) % PAGE_COLORS.length]; sync(); repaint(); say("The page is " + colorName(pic.page) + ".", true); },
     e: () => setMode(T.mode === "erase" ? "draw" : "erase"), x: () => setMode(T.mode === "explore" ? "draw" : "explore"),
     "[": () => thingJump(-1), "]": () => thingJump(1), g: () => { const i = $("drawit"); if (i) { i.focus(); say("Draw It. Describe what to draw, then press Enter.", true); } },
+    n: () => signPage(() => drawPage("Back to the drawing.", true)),
     p: () => setTool("pen"), Escape: () => { if (T.pen) togglePen(); else homePage(); }
   }[k];
   if (ctrl && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
@@ -353,6 +354,27 @@ function askColor(color) {
     row([btn("Back to the drawing", () => drawPage("Back to the drawing.", true), "Escape")])], kids[0], () => drawPage("Back to the drawing.", true));
   say("Where do you want " + name + "? " + choices.length + " choices. 1, " + choices[0].label + ". Use the up and down arrows, then Enter.", true);
 }
+// ---- the artist's signature
+function signPage(after) {
+  if (T.pen) togglePen();
+  const sig = pic.signature;
+  const [nl, ni] = field("Your signature", "sig", sig ? sig.text : (S.signature || user || ""));
+  const corner = select("Corner", "sigcorner", SIGN_CORNERS, sig ? sig.corner : S.signCorner, () => {});
+  const color = select("Color", "sigcolor", COLORS.map(c => [c[0], c[1]]), sig ? sig.color : S.signColor, () => {});
+  const auto = el("input", { type: "checkbox", id: "autosign" }); auto.checked = !!S.autoSign;
+  const go = () => {
+    const text = ni.value.trim(); if (!text) { play("wrong"); say("Type your signature first.", true); ni.focus(); return; }
+    keep(); const msg = signPicture(pic, text, $("sigcorner").value, $("sigcolor").value);
+    S.signature = pic.signature.text; S.signCorner = pic.signature.corner; S.signColor = pic.signature.color; S.autoSign = auto.checked; persist();
+    if (user) savePic(false);
+    play("saved"); after(); say(msg + (S.autoSign ? " New drawings will be signed for you when you press I'm done." : ""), true);
+  };
+  ni.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); after(); } });
+  page("sign", "Sign your drawing", [p_("Type your signature, choose a corner and a color, then press Sign it. Your signature stays apart from your drawing, so erasing and coloring never touch it."),
+    nl, ni, el("div", { cls: "picks" }, [corner, color, el("span", { cls: "pick" }, [auto, el("label", { for: "autosign", text: "Sign every drawing for me when I press I'm done" })])]),
+    row([btn("Sign it", go, "Enter"), sig ? btn("Take my signature off", () => { keep(); const m = signPicture(pic, "", "", ""); if (user) savePic(false); play("erase"); after(); say(m, true); }) : null, btn("Back", after, "Escape")])], ni, after);
+  say("Sign your drawing. Your signature: " + (ni.value || "empty") + ". Type to change it, then press Enter.", true);
+}
 function sync() {
   const set = (id, v) => { const x = $(id); if (x) { if (x.type === "checkbox") x.checked = v; else x.value = v; } };
   set("color", T.color); set("shape", T.shape); set("size", T.size); set("thick", T.width); set("fill", T.fill); set("pagecolor", pic.page);
@@ -361,19 +383,22 @@ function sync() {
 }
 
 // ---- Done: the description, saving, wallpaper ----------------------------------------------------------------
-function donePage() {
+function donePage(note) {
   if (T.pen) togglePen();
   if (!pic.items.length) { play("wrong"); say("The page is empty. Draw something first, or type in Draw It.", true); return; }
+  if (!pic.signature && S.autoSign && S.signature) { keep(); signPicture(pic, S.signature, S.signCorner, S.signColor); }
   const d = describePicture(pic);
   const kept = savePic(false);
   play("done");
   page("done", "Your picture: " + kept.title, [el("section", { cls: "card", "aria-label": "What your picture shows" }, [p_(d.summary, "big"), el("ul", {}, d.lines.map(l => el("li", { text: l })))]),
-    row([btn("Read it again", () => say(describeText(pic), true)), btn("Keep drawing", () => drawPage()), btn("Save as a picture file", () => exportPng(pic)),
+    row([btn("Read it again", () => say(describeText(pic), true)), btn("Keep drawing", () => drawPage()),
+      btn(pic.signature ? "Change my signature" : "Sign my drawing", () => signPage(() => donePage("")), "N"), btn("Save as a picture file", () => exportPng(pic)),
       native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(pic)) : null,
       native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(pic)) : null,
       btn("My drawings", galleryPage), btn("Home", () => homePage())]),
     native && native.setWallpaper ? null : p_("To use it as wallpaper on an iPhone or a computer: press Save as a picture file, then choose the picture in your phone's or computer's wallpaper settings.")], null, () => drawPage());
-  say("Here is your picture. " + describeText(pic) + (user ? " It is saved in My drawings." : ""), true);
+  if (note !== undefined) { say(note || "Your picture.", true); return; }
+  say("Here is your picture. " + describeText(pic) + (user ? " It is saved in My drawings." : "") + (pic.signature ? "" : " It is not signed yet. Press Sign my drawing to add your signature."), true);
 }
 function pngData(p, w, h) { const c = el("canvas", { width: String(w), height: String(h) }); paintTo(c.getContext("2d"), p, w, h); return c.toDataURL("image/png"); }
 function fileName(p) { return (p.title || "Drawing").replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-") || "Drawing"; }

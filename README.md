@@ -33,6 +33,17 @@ Then Drawing With Sona asks "Where do you want red?" and lists the choices:
 
 Use the up and down arrows, then Enter, or press the choice's number. Escape goes back without changing anything. A shape, or a closed shape you drew by hand, is colored in and keeps its outline. A line or words change color. Control+Z undoes it. With a touch screen or a mouse, the Color in button does the same.
 
+## Your signature
+
+Artists can sign every drawing.
+
+- Press N on the drawing page, or the Sign my drawing button. It is also on the page you see when you press I'm done.
+- Type your signature. Your profile name is filled in for you. Choose a corner and a color, then press Sign it, or press Enter.
+- Tick "Sign every drawing for me when I press I'm done" and each new drawing is signed for you.
+- The signature is written in handwriting-style letters with a thin edge, so it shows on any background. It is in your picture files, wallpaper and screen saver too.
+- Erasing and coloring never touch your signature. The description says who signed it and where, for example: It is signed "Amy" in the bottom right corner.
+- Change my signature lets you change it, or take it off.
+
 ### Keys on the drawing page
 
 - Arrow keys: move the pen. Shift and an arrow: move further. Home, End, Page Up, Page Down: move slanting. The number pad moves the pen too.
@@ -41,7 +52,7 @@ Use the up and down arrows, then Enter, or press the choice's number. Escape goe
 - Enter: put the chosen shape at the pen. S: next shape. C: next color. Plus and minus: size. F: filled or not. T: pen thickness. B: page color.
 - P: the pen. E: erase. X: explore. W: where am I and what is here.
 - Square brackets: jump from one thing you drew to the next. Delete: erase the thing under the pen.
-- Shift and a color's key: color something in (see Coloring above).
+- Shift and a color's key: color something in (see Coloring above). N: sign your drawing.
 - Control+Z: undo. Control+Y: redo. D: describe the picture. G: go to Draw It. Insert or slash: write words.
 
 ## Wallpaper and screen saver

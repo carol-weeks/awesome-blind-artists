@@ -19,12 +19,12 @@ const WWW = GLib.getenv("SONA_DRAWING_WWW") || GLib.build_filenamev([HERE, "..",
 const SILENT = !!GLib.getenv("SONA_DRAWING_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor })");
+  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-drawing"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
 const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Drawing With Sona"]);
-const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false };
+const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
 function hashPin(pin, salt) { return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, salt + ":" + pin, -1); }
@@ -45,8 +45,13 @@ function paint(cr, pic, w, h) {
   for (const o of NS.paintOps(pic)) {
     if (o.op === "dot") { cr.setSourceRGB(...rgb(o.color)); cr.arc(o.x, o.y, o.r, 0, 2 * Math.PI); cr.fill(); continue; }
     if (o.op === "text") {
-      cr.setSourceRGB(...rgb(o.color)); cr.selectFontFace("Sans", cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD); cr.setFontSize(o.size);
-      const ext = cr.textExtents(o.text); cr.moveTo(o.x - ext.width / 2 - ext.xBearing, o.y - ext.height / 2 - ext.yBearing); cr.showText(o.text); continue;
+      cr.setSourceRGB(...rgb(o.color));
+      if (o.font === "signature") cr.selectFontFace("URW Chancery L, Z003, Serif", cairo.FontSlant.ITALIC, cairo.FontWeight.NORMAL);
+      else cr.selectFontFace("Sans", cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD);
+      cr.setFontSize(o.size);
+      const ext = cr.textExtents(o.text); cr.moveTo(o.x - ext.width / 2 - ext.xBearing, o.y - ext.height / 2 - ext.yBearing);
+      if (o.halo) { cr.textPath(o.text); cr.setSourceRGB(...rgb(o.halo)); cr.setLineWidth(0.9); cr.strokePreserve(); cr.setSourceRGB(...rgb(o.color)); cr.fill(); continue; }
+      cr.showText(o.text); continue;
     }
     o.pts.forEach((q, i) => i ? cr.lineTo(q[0], q[1]) : cr.moveTo(q[0], q[1])); if (o.closed) cr.closePath();
     if (o.fill) { cr.setSourceRGB(...rgb(o.color)); cr.fillPreserve(); }
@@ -296,7 +301,8 @@ class Win {
     side.pack_start(grid, false, false, 0);
     for (const b of [this.button("_Put the shape here", () => this.stampShape(), "Enter"), this.button("_Where am I?", () => this.whereAmI(), "W"), this.button("_Erase what is here", () => this.eraseHere(), "Delete"),
       this.button("_Undo", () => this.undo(), "Control+Z"), this.button("_Redo", () => this.redo(), "Control+Y"), this.button("Describe my pi_cture", () => this.describeNow(), "D"),
-      this.button("Color in", () => this.colorPickPage(), "Hold Shift and press a color's key, like Shift+R for red")]) side.pack_start(b, false, false, 0);
+      this.button("Color in", () => this.colorPickPage(), "Hold Shift and press a color's key, like Shift+R for red"),
+      this.button("Sign my drawing", () => this.signPage(() => this.drawPage("Back to the drawing.", true)), "N")]) side.pack_start(b, false, false, 0);
     const top = new Gtk.Box({ spacing: 12 }); top.pack_start(area, true, true, 0); top.pack_start(side, false, false, 0);
     const [db, de] = this.entry("Dra_w It, describe what to draw:", false, "");
     this.name(de, "Draw It", "For example: a red house, a sun and two trees. Press Enter to draw it");
@@ -459,6 +465,7 @@ class Win {
       plus: () => this.size(1), equal: () => this.size(1), KP_Add: () => this.size(1), minus: () => this.size(-1), KP_Subtract: () => this.size(-1),
       b: () => { this.keep(); this.pic.page = NS.PAGE_COLORS[(NS.PAGE_COLORS.indexOf(this.pic.page) + 1) % NS.PAGE_COLORS.length]; this.syncPicks(); this.say("The page is " + NS.colorName(this.pic.page) + ".", true); },
       e: () => this.setMode(T.mode === "erase" ? "draw" : "erase"), x: () => this.setMode(T.mode === "explore" ? "draw" : "explore"),
+      n: () => this.signPage(() => this.drawPage("Back to the drawing.", true)),
       bracketleft: () => this.thingJump(-1), bracketright: () => this.thingJump(1), p: () => this.setTool("pen"),
       Escape: () => { if (T.pen) this.togglePen(); else this.homePage(); }
     }[name];
@@ -490,11 +497,34 @@ class Win {
       this.button("_Back to the drawing", () => this.back(), "Escape")], this.colorBtns[0]);
     this.say("Where do you want " + name + "? " + choices.length + " choices. 1, " + choices[0].label + ". Use the up and down arrows, then Enter.", true);
   }
+  // ---- the artist's signature
+  signPage(after) {
+    const T = this.T, st = this.settings; if (T.pen) this.togglePen();
+    const sig = this.pic.signature;
+    const [nb, ne] = this.entry("Your _signature:", false, sig ? sig.text : (st.signature || this.user || ""));
+    const [cb, cc] = this.combo("_Corner:", NS.SIGN_CORNERS, sig ? sig.corner : st.signCorner, () => {});
+    const [kb, kc] = this.combo("C_olor:", NS.COLORS.map(c => [c[0], c[1]]), sig ? sig.color : st.signColor, () => {});
+    const auto = Gtk.CheckButton.new_with_mnemonic("Sign _every drawing for me when I press I'm done"); auto.set_active(!!st.autoSign); this.name(auto, "Sign every drawing for me when I press I'm done");
+    const go = () => {
+      const text = ne.get_text().trim(); if (!text) { this.fx.play("wrong"); this.say("Type your signature first.", true); ne.grab_focus(); return; }
+      this.keep(); const msg = NS.signPicture(this.pic, text, cc.get_active_id(), kc.get_active_id());
+      st.signature = this.pic.signature.text; st.signCorner = this.pic.signature.corner; st.signColor = this.pic.signature.color; st.autoSign = auto.get_active(); this.persist();
+      if (this.user) this.savePic(false);
+      this.fx.play("saved"); after(); this.say(msg + (st.autoSign ? " New drawings will be signed for you when you press I'm done." : ""), true);
+    };
+    ne.connect("activate", go);
+    this.back = after;
+    this.page("sign", "Sign your drawing", [this.label("Type your signature, choose a corner and a color, then press Sign it. Your signature stays apart from your drawing, so erasing and coloring never touch it."),
+      nb, cb, kb, auto, this.row([this.button("Sign _it", go, "Enter"), sig ? this.button("_Take my signature off", () => { this.keep(); const m = NS.signPicture(this.pic, "", "", ""); if (this.user) this.savePic(false); this.fx.play("erase"); after(); this.say(m, true); }) : null,
+        this.button("_Back", () => after(), "Escape")])], ne);
+    this.say("Sign your drawing. Your signature: " + (ne.get_text() || "empty") + ". Type to change it, then press Enter.", true);
+  }
   size(dir) { this.T.size = NS.cycle(NS.SIZES, this.T.size, dir); this.syncPicks(); this.say(this.T.size + " size.", true); }
   // ---- done: the description, saving, wallpaper
-  donePage() {
-    const T = this.T; if (T.pen) this.togglePen();
+  donePage(note) {
+    const T = this.T, st = this.settings; if (T.pen) this.togglePen();
     if (!this.pic.items.length) { this.fx.play("wrong"); this.say("The page is empty. Draw something first, or type in Draw It.", true); return; }
+    if (!this.pic.signature && st.autoSign && st.signature) { this.keep(); NS.signPicture(this.pic, st.signature, st.signCorner, st.signColor); }
     const d = NS.describePicture(this.pic), kept = this.savePic(false), pic = this.pic;
     const card = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 }); card.get_style_context().add_class("card");
     card.pack_start(this.label(d.summary, "big", true), false, false, 0);
@@ -502,9 +532,11 @@ class Win {
     this.fx.play("done");
     this.back = () => this.drawPage();
     this.page("done", "Your picture: " + kept.title, [card, this.row([this.button("_Read it again", () => this.say(NS.describeText(pic), true)), this.button("_Keep drawing", () => this.drawPage()),
+      this.button(pic.signature ? "Change my sig_nature" : "Sig_n my drawing", () => this.signPage(() => this.donePage("")), "N"),
       this.button("Save as a _picture file", () => this.exportPng(pic)), this.button("Use as my _wallpaper", () => this.wallpaper(pic)), this.button("Use in my _screen saver", () => this.screensaver(pic)),
       this.button("_My drawings", () => this.galleryPage()), this.button("_Home", () => this.homePage())])], card.get_children()[0]);
-    this.say("Here is your picture. " + NS.describeText(pic) + (this.user ? " It is saved in My drawings." : ""), true);
+    if (note !== undefined) { this.say(note || "Your picture.", true); return; }
+    this.say("Here is your picture. " + NS.describeText(pic) + (this.user ? " It is saved in My drawings." : "") + (pic.signature ? "" : " It is not signed yet. Press Sign my drawing to add your signature."), true);
   }
   pngPath(pic, extra) { return GLib.build_filenamev([PICTURES, safeFile(pic.title) + (extra || "") + ".png"]); }
   exportPng(pic) {
@@ -609,11 +641,15 @@ function selfTest(w) {
   if (w.pageId !== "draw" || !ov.fill || ov.fillColor !== "red" || w.status.get_text().indexOf("Done: ") !== 0) return fail("color in: " + w.status.get_text());
   w.undo(); if (w.pic.items.find(it => it.kind === "oval").fillColor) return fail("undo coloring"); w.redo();
   w.colorPickPage(); if (w.pageId !== "colors") return fail("color list"); w.drawPage();
+  // signing: N opens the page, Enter in the name signs it
+  key("n"); if (w.pageId !== "sign") return fail("sign page");
+  const se = w.win.get_focus(); se.set_text("Amy"); se.activate();
+  if (w.pageId !== "draw" || !w.pic.signature || w.pic.signature.text !== "Amy" || w.status.get_text().indexOf("You signed your picture \"Amy\"") !== 0) return fail("signing: " + w.status.get_text());
   const e = new Gtk.Entry(); e.set_text("a red house with a sun and two trees on green grass"); w.drawIt(e);
   if (w.status.get_text().indexOf("I drew") !== 0) return fail("Draw It: " + w.status.get_text());
   w.undo(); w.redo();
   w.setMode("explore"); w.explore(50, 50, true);
-  w.describeNow(); const d = w.status.get_text(); if (!/house/.test(d) || !/2 trees/.test(d) || !/a sun/.test(d)) return fail("describe: " + d);
+  w.describeNow(); const d = w.status.get_text(); if (!/signed "Amy"/.test(d)) return fail("signature described: " + d); if (!/house/.test(d) || !/2 trees/.test(d) || !/a sun/.test(d)) return fail("describe: " + d);
   w.donePage(); if (w.pageId !== "done") return fail("done page");
   const path = w.exportPng(w.pic); if (!path || !GLib.file_test(path, GLib.FileTest.EXISTS)) return fail("picture file");
   w.wallpaper(w.pic); if (w.status.get_text().indexOf("wallpaper") < 0) return fail("wallpaper: " + w.status.get_text());
