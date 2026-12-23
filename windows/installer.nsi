@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: AGPL-3.0-or-later
 Unicode true
 !include "MUI2.nsh"
-Name "Awesome Artists!"
+Name "Awesome Blind Artists"
 OutFile "${OUT}"
-InstallDir "$LOCALAPPDATA\Programs\Awesome Artists"
+InstallDir "$LOCALAPPDATA\Programs\Awesome Blind Artists"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AwesomeArtists"
@@ -19,15 +19,15 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${SRC}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Awesome Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
-  CreateShortcut "$DESKTOP\Awesome Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
-  WriteRegStr HKCU "${UKEY}" "DisplayName" "Awesome Artists!"
+  CreateShortcut "$SMPROGRAMS\Awesome Blind Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
+  CreateShortcut "$DESKTOP\Awesome Blind Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
+  WriteRegStr HKCU "${UKEY}" "DisplayName" "Awesome Blind Artists"
   WriteRegStr HKCU "${UKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
-  Delete "$SMPROGRAMS\Awesome Artists.lnk"
-  Delete "$DESKTOP\Awesome Artists.lnk"
-  RMDir /r "$LOCALAPPDATA\Programs\Awesome Artists"
+  Delete "$SMPROGRAMS\Awesome Blind Artists.lnk"
+  Delete "$DESKTOP\Awesome Blind Artists.lnk"
+  RMDir /r "$LOCALAPPDATA\Programs\Awesome Blind Artists"
   DeleteRegKey HKCU "${UKEY}"
 SectionEnd
