@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona: tests for the shared drawing engine. Run: gjs tests/test_drawing.js
+// Awesome Artists!: tests for the shared drawing engine. Run: gjs tests/test_drawing.js
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 const { GLib } = imports.gi;
 const HERE = GLib.path_get_dirname(imports.system.programPath || imports.system.programInvocationName);

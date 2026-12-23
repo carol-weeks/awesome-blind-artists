@@ -1,5 +1,5 @@
 /*
- * Drawing With Sona for Android. Shows the app (assets/www) in a WebView and connects it
+ * Awesome Artists! for Android. Shows the app (assets/www) in a WebView and connects it
  * to Android: TalkBack announcements, the phone's text-to-speech voice, the Back button,
  * saving pictures, the wallpaper, and the screen saver (DrawingDream).
  * Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
@@ -206,7 +206,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (ttsReady) tts.stop();
         }
 
-        /** Save a picture (a PNG data address) in the phone's Pictures, in "Drawing With Sona". Returns where. */
+        /** Save a picture (a PNG data address) in the phone's Pictures, in "Awesome Artists". Returns where. */
         @JavascriptInterface
         public String savePicture(String name, String dataUrl) {
             try {
@@ -216,16 +216,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     android.content.ContentValues v = new android.content.ContentValues();
                     v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file);
                     v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
-                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Drawing With Sona");
+                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Awesome Artists");
                     android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) return "";
                     try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(png); }
                 } else {
-                    java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Drawing With Sona");
+                    java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Awesome Artists");
                     if (!dir.isDirectory() && !dir.mkdirs()) return "";
                     try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, file))) { out.write(png); }
                 }
-                return "your Pictures, in the Drawing With Sona folder";
+                return "your Pictures, in the Awesome Artists folder";
             } catch (Exception e) {
                 return "";
             }
@@ -244,7 +244,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
         }
 
-        /** Add the picture to the Drawing With Sona screen saver, and open the screen saver settings. */
+        /** Add the picture to the Awesome Artists! screen saver, and open the screen saver settings. */
         @JavascriptInterface
         public String setScreensaver(String name, String dataUrl) {
             try {
@@ -255,7 +255,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     try { startActivity(new Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)); }
                     catch (android.content.ActivityNotFoundException e) { /* no screen saver settings on this phone */ }
                 });
-                return "Your picture is in the Drawing With Sona screen saver. In the screen saver settings that open now, choose Drawing With Sona.";
+                return "Your picture is in the Awesome Artists! screen saver. In the screen saver settings that open now, choose Awesome Artists!.";
             } catch (Exception e) {
                 return "The screen saver could not be changed.";
             }

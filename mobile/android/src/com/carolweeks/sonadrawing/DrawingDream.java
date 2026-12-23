@@ -1,5 +1,5 @@
 /*
- * Drawing With Sona for Android: the screen saver ("daydream"). Shows the drawings you chose with
+ * Awesome Artists! for Android: the screen saver ("daydream"). Shows the drawings you chose with
  * Use in my screen saver, one after another, every 12 seconds.
  * Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
  */
@@ -32,7 +32,7 @@ public class DrawingDream extends DreamService {
         view = new ImageView(this);
         view.setBackgroundColor(Color.BLACK);
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        view.setContentDescription("Drawing With Sona: your drawings");
+        view.setContentDescription("Awesome Artists!: your drawings");
         setContentView(view);
     }
 

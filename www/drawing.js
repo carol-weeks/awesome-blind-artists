@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona: the page, the pen, shapes, colors, what is where, and the words
+// Awesome Artists!: the page, the pen, shapes, colors, what is where, and the words
 // that describe a picture. Shared by the Linux app (GJS) and the phone, Windows and web app.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
@@ -413,7 +413,7 @@ function storePicture(save, pic) {
 function pictureLine(pic) { var n = pic.items.length; return pic.title + ": " + n + (n === 1 ? " thing" : " things") + ", changed " + new Date(pic.changed).toLocaleDateString(); }
 
 var HELP_TEXT = [
-  "Drawing With Sona lets blind and sighted people draw with a keyboard or a touch screen, and tells you what you drew.",
+  "Awesome Artists! lets blind and sighted people draw with a keyboard or a touch screen, and tells you what you drew.",
   "The pen: arrow keys move the pen a little; hold Shift to move it further. Home, End, Page Up and Page Down move it slanting. As it moves you hear a tone: higher near the top of the page, lower near the bottom, and in your left or right ear for the sides. A bump means the edge of the page, and a click means the pen crossed something you drew.",
   "Space puts the pen down to draw, or lifts it up to move without drawing. The number keys 1 to 9 jump around the page like a phone keypad: 1 top left, 5 the middle, 9 bottom right.",
   "Shapes: Enter puts the chosen shape where the pen is. S chooses the next shape, C the next color, plus and minus the size, F fills shapes or not, T the thickness of the pen.",

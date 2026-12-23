@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Drawing With Sona web app in a hidden browser (Brave). Run: tests/web_test.sh
+"""Awesome Artists! web app in a hidden browser (Brave). Run: tests/web_test.sh
 
-Drawing With Sona. Copyright (C) 2026 Carol and Josh (jhdrummer3). AGPL-3.0-or-later."""
+Awesome Artists!. Copyright (C) 2026 Carol and Josh (jhdrummer3). AGPL-3.0-or-later."""
 import base64
 import functools
 import http.server
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     click(pg, "New person")
     pg.fill("#nm", "Amy")
     click(pg, "Make my profile")
-    check(pg.evaluate("document.querySelector('h1').textContent") == "Amy's Drawing With Sona", "home")
+    check(pg.evaluate("document.querySelector('h1').textContent") == "Awesome Artists!" and "Hello, Amy!" in pg.evaluate("document.body.textContent"), "home")
     click(pg, "Draw a new picture")
     check(pg.evaluate("document.activeElement.id") == "page", "the page has the focus")
     check(pg.evaluate("document.getElementById('page').getAttribute('role')") == "application", "role application")

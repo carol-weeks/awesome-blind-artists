@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Awesome Artists! for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Draw with the keyboard, a mouse or a touch screen, or describe what to draw; when you are done
 // you hear what your picture shows. For blind and sighted artists. The drawing rules and words are
 // shared with the phone, Windows and web app (in ../www).
@@ -13,7 +13,7 @@ let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
 const APP_ID = "org.sona.Drawing";
-const NAME = "Drawing With Sona";
+const NAME = "Awesome Artists!";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("SONA_DRAWING_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("SONA_DRAWING_SILENT");   // tests: no speech, no sound
@@ -23,7 +23,7 @@ const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_fi
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-drawing"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
-const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Drawing With Sona"]);
+const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Artists"]);
 const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
@@ -80,7 +80,7 @@ function setWallpaper(path) {
   return done > 0;
 }
 // The screen saver: MATE's "Pictures folder" slideshow shows the pictures in your Pictures folder,
-// where Drawing With Sona keeps your drawings.
+// where Awesome Artists! keeps your drawings.
 function setScreensaver() {
   const ss = settingsFor("org.mate.screensaver");
   if (!ss) return "Your drawing is saved in " + PICTURES + ". Choose a pictures-folder slideshow in your screen saver settings to see it.";
@@ -179,7 +179,7 @@ class Win {
     const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER }); scroll.add(box);
     box.set_focus_vadjustment(scroll.get_vadjustment());
     this.stack.add_named(scroll, id); scroll.show_all(); this.stack.set_visible_child_name(id);
-    this.pageId = id; this.win.set_title(title + " - " + NAME);
+    this.pageId = id; this.win.set_title(title === NAME ? NAME : title + " - " + NAME);
     if (focus) { this.quiet = true; focus.grab_focus(); this.quiet = false; }
     this.updateNow();
   }
@@ -255,7 +255,7 @@ class Win {
     const cont = this.pic && this.pic.items.length ? this.button("_Keep " + (this.pic.book ? "coloring" : "drawing") + (this.pic.title ? ": " + this.plain(this.pic.title) : ""), () => this.pic.book ? this.coloringPage() : this.drawPage()) : null;
     const book = this.button("Coloring _book", () => this.bookListPage(), "Pictures to color with the letter keys, with descriptions");
     this.back = () => this.signInPage();
-    this.page("home", (this.user ? this.user + "'s " : "") + NAME, [this.label("Draw with the keyboard, a mouse or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
+    this.page("home", NAME, [this.user ? this.label("Hello, " + this.user + "!", "big") : null, this.label("Draw with the keyboard, a mouse or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
       cont, go, book, this.button("_My drawings (" + s.pictures.length + ")", () => this.galleryPage(), "Open, describe, or use a drawing as your wallpaper"),
       this.button("Se_ttings", () => this.settingsPage()), this.button("_Help", () => this.helpPage(() => this.homePage())),
       this.button(this.user ? "Sign _out" : "Sign _in", () => this.signInPage()), this.button("_Quit", () => this.quit())], cont || go);

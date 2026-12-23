@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona for Windows: what the app may ask Windows to do.
+// Awesome Artists! for Windows: what the app may ask Windows to do.
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("AppNative", {
   isScreenReaderOn: () => ipcRenderer.sendSync("reader"),

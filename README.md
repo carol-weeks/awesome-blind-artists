@@ -1,6 +1,6 @@
-# Drawing With Sona
+# Awesome Artists!
 
-A drawing app for blind and sighted people. Draw with a computer keyboard, a mouse or a touch screen, or type what you want and press Draw It. When you are done, Drawing With Sona describes your picture to you: what is in it, where, and the colors.
+A drawing app for blind and sighted people. Draw with a computer keyboard, a mouse or a touch screen, or type what you want and press Draw It. When you are done, Awesome Artists! describes your picture to you: what is in it, where, and the colors.
 
 It runs on Linux, Windows, Android, and in any web browser (iPhone and iPad too). It speaks with your screen reader, or with its own voice.
 
@@ -24,7 +24,7 @@ Every color has its own key. Hold Shift and press it:
 - Shift+P purple, Shift+I pink, Shift+N brown
 - Shift+A gray, Shift+K black, Shift+W white
 
-Then Drawing With Sona asks "Where do you want red?" and lists the choices:
+Then Awesome Artists! asks "Where do you want red?" and lists the choices:
 
 - First, the things at the pen, or around it. For example, if the pen is inside a circle, the circle comes first.
 - Then the whole page, behind everything.
@@ -86,9 +86,9 @@ Artists can sign every drawing.
 
 ## Wallpaper and screen saver
 
-- **Linux (Sona and other MATE desktops, GNOME, Cinnamon):** Use as my wallpaper sets the desktop picture. Use in my screen saver turns on the Pictures folder slideshow with your drawing. Pictures are saved in your Pictures folder, in "Drawing With Sona".
+- **Linux (Sona and other MATE desktops, GNOME, Cinnamon):** Use as my wallpaper sets the desktop picture. Use in my screen saver turns on the Pictures folder slideshow with your drawing. Pictures are saved in your Pictures folder, in "Awesome Artists".
 - **Windows:** Use as my wallpaper sets the desktop picture. Use in my screen saver saves the picture and opens the Screen Saver Settings, where you choose Photos and that folder.
-- **Android:** Use as my wallpaper sets the home screen. Pictures go in your Pictures folder. Drawing With Sona is also a screen saver (Daydream): choose it in Settings, Display, Screen saver.
+- **Android:** Use as my wallpaper sets the home screen. Pictures go in your Pictures folder. Awesome Artists! is also a screen saver (Daydream): choose it in Settings, Display, Screen saver.
 - **Web and iPhone:** Save as a picture file, then choose it in your wallpaper settings.
 
 ## Get it
@@ -108,6 +108,6 @@ Artists can sign every drawing.
 
 ## License
 
-Drawing With Sona is free software under the GNU Affero General Public License, version 3 or later. See [LICENSE](LICENSE).
+Awesome Artists! is free software under the GNU Affero General Public License, version 3 or later. See [LICENSE](LICENSE).
 
 Copyright (C) 2026 Carol and Josh (jhdrummer3).

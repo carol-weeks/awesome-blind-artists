@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona for Windows: shows the app (www) in a window that NVDA, JAWS and Narrator can read.
+// Awesome Artists! for Windows: shows the app (www) in a window that NVDA, JAWS and Narrator can read.
 // It never uses the internet. It can save pictures, set the desktop wallpaper, and put drawings in the
 // Photos screen saver's folder.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
@@ -14,7 +14,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win = null;
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 const WWW = path.join(__dirname, "www");
-const PICS = () => path.join(app.getPath("pictures"), "Drawing With Sona");
+const PICS = () => path.join(app.getPath("pictures"), "Awesome Artists");
 function writePng(name, dataUrl, sub) {
   const dir = sub ? path.join(PICS(), sub) : PICS();
   fs.mkdirSync(dir, { recursive: true });
@@ -23,7 +23,7 @@ function writePng(name, dataUrl, sub) {
   return file;
 }
 ipcMain.on("reader", e => { e.returnValue = app.accessibilitySupportEnabled; });
-ipcMain.on("savePicture", (e, name, data) => { try { writePng(name, data); e.returnValue = "your Pictures, in the Drawing With Sona folder"; } catch (err) { e.returnValue = ""; } });
+ipcMain.on("savePicture", (e, name, data) => { try { writePng(name, data); e.returnValue = "your Pictures, in the Awesome Artists folder"; } catch (err) { e.returnValue = ""; } });
 ipcMain.on("setWallpaper", (e, name, data) => {
   try {
     const file = writePng(name, data, "Wallpapers");
@@ -54,7 +54,7 @@ app.whenReady().then(() => {
     { role: "editMenu" },
     { label: "&View", submenu: [{ role: "zoomIn" }, { role: "zoomOut" }, { role: "resetZoom" }, { role: "togglefullscreen" }] }
   ]));
-  win = new BrowserWindow({ width: 1100, height: 860, title: "Drawing With Sona", icon: path.join(__dirname, "icon.ico"),
+  win = new BrowserWindow({ width: 1100, height: 860, title: "Awesome Artists!", icon: path.join(__dirname, "icon.ico"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => { if (!e.url.startsWith("app://")) e.preventDefault(); });

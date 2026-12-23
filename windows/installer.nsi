@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: AGPL-3.0-or-later
 Unicode true
 !include "MUI2.nsh"
-Name "Drawing With Sona"
+Name "Awesome Artists!"
 OutFile "${OUT}"
-InstallDir "$LOCALAPPDATA\Programs\Drawing With Sona"
+InstallDir "$LOCALAPPDATA\Programs\Awesome Artists"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SonaDrawing"
@@ -19,15 +19,15 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${SRC}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Drawing With Sona.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
-  CreateShortcut "$DESKTOP\Drawing With Sona.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
-  WriteRegStr HKCU "${UKEY}" "DisplayName" "Drawing With Sona"
+  CreateShortcut "$SMPROGRAMS\Awesome Artists.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
+  CreateShortcut "$DESKTOP\Awesome Artists.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
+  WriteRegStr HKCU "${UKEY}" "DisplayName" "Awesome Artists!"
   WriteRegStr HKCU "${UKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
-  Delete "$SMPROGRAMS\Drawing With Sona.lnk"
-  Delete "$DESKTOP\Drawing With Sona.lnk"
-  RMDir /r "$LOCALAPPDATA\Programs\Drawing With Sona"
+  Delete "$SMPROGRAMS\Awesome Artists.lnk"
+  Delete "$DESKTOP\Awesome Artists.lnk"
+  RMDir /r "$LOCALAPPDATA\Programs\Awesome Artists"
   DeleteRegKey HKCU "${UKEY}"
 SectionEnd

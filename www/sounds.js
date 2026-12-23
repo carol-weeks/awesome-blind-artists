@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona: every sound effect and the pen tones are made here, by a
+// Awesome Artists!: every sound effect and the pen tones are made here, by a
 // small synthesizer, at 48,000 samples a second in stereo. The Linux app saves
 // them as 24-bit WAV files; the phone, Windows and web app plays them with Web Audio.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). The tune is original.
@@ -56,7 +56,7 @@ var SOUND_GUIDE = {
   right: "a happy rising chime for a right answer", animal: "bird chirps for an animal", party: "a party horn for a silly holiday", food: "a sizzle and a fork on a plate when a recipe opens", timer: "a bell when the kitchen timer is done", step: "a soft tick when you move to another step", saved: "a warm chime when a recipe is saved", copy: "a quick pop when something is copied", wrong: "a gentle low tone when something can't be done"
 };
 var SOUNDS = {
-  // Drawing With Sona
+  // Awesome Artists!
   pendown: b => { tone(b, 0, 0.12, 300, 520, "tri", 0.3, 0, "pluck"); noise(b, 0, 0.08, 0.08, 0, 30); },
   penup: b => { tone(b, 0, 0.12, 520, 300, "tri", 0.25, 0, "pluck"); },
   bump: b => { tone(b, 0, 0.09, 140, 90, "tri", 0.45, 0, "pluck"); noise(b, 0, 0.05, 0.12, 0, 40); },
