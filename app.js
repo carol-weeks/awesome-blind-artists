@@ -377,12 +377,14 @@ function signPage(after) {
   say("Sign your drawing. Your signature: " + (ni.value || "empty") + ". Type to change it, then press Enter.", true);
 }
 // ---- the coloring book: the arrow keys go from part to part, a letter colors the part
-const B = { part: 0 };
+const B = { part: 0, byNumber: false };
 function bookListPage() {
-  const kids = BOOK.map(bp => btn(bp.title, () => { pic = newBookPicture(bp.id); hist = new History(); B.part = 0; coloringPage(); }, bp.about));
+  const num = el("input", { type: "checkbox", id: "bynum" }); num.checked = B.byNumber;
+  num.addEventListener("change", () => { B.byNumber = num.checked; say(B.byNumber ? "Color by number is on. Every part gets a number, and every number is a color." : "Color by number is off. Color it your own way.", true); });
+  const groups = BOOK_GROUPS.map(g => [h2(g), el("div", { cls: "choices" }, bookGroup(g).map(bp => btn(bp.title, () => { pic = newBookPicture(bp.id, B.byNumber); hist = new History(); B.part = 0; coloringPage(); }, bp.about)))]);
   page("book", "Coloring book", [p_("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."),
-    el("div", { cls: "choices" }, kids), btn("Back", () => homePage(), "Escape")], kids[0], () => homePage());
-  say("Coloring book. " + BOOK.length + " pictures. " + BOOK.map(b => b.title).join(", ") + ".", true);
+    el("span", { cls: "pick" }, [num, el("label", { for: "bynum", text: "Color by number" })]), groups.flat(), btn("Back", () => homePage(), "Escape")], num, () => homePage());
+  say("Coloring book. " + BOOK.length + " pictures in " + BOOK_GROUPS.length + " groups: " + joinWords(BOOK_GROUPS) + ". First, the Color by number check box, " + (B.byNumber ? "on" : "off") + ". Then Tab to the pictures.", true);
 }
 function bookPart() { return bookParts(pic)[B.part]; }
 function coloringPage(note) {
@@ -393,11 +395,13 @@ function coloringPage(note) {
   const colors = el("div", { cls: "row", role: "group", "aria-label": "Colors" }, COLOR_KEYS.map(ck => {
     const b = btn(colorOf(ck[1])[1] + " (" + ck[0].toUpperCase() + ")", () => { paintPart(ck[1]); });
     b.style.borderLeft = "14px solid " + colorHex(ck[1]); return b; }));
+  const numbers = pic.byNumber ? el("div", { cls: "row", role: "group", "aria-label": "Numbers" }, (pic.legend || []).map((c, i) => {
+    const b = btn((i + 1) + ": " + colorOf(c)[1], () => paintPart(c), "Press " + (i + 1)); b.style.borderLeft = "14px solid " + colorHex(c); return b; })) : null;
   const moves = row([btn("Previous part", () => movePart(-1), "Up arrow"), btn("Next part", () => movePart(1), "Down arrow"), btn("Next part not colored", nextBlank, "U"),
     btn("Say this part again", () => say(partWords(pic, B.part), true), "Space"), btn("Take the color off", unpaint, "Backspace"), btn("Describe my picture", () => say(describeText(pic), true), "D"),
     btn("Undo", bookUndo, "Control+Z"), btn("Redo", bookRedo, "Control+Y")]);
   const done = btn("I'm done", donePage, "Hear your picture, then save it"); done.className = "main";
-  page("coloring", pic.title, [el("p", { id: "where", cls: "big", "aria-live": "off" }), cv, h2("Colors"), colors, moves,
+  page("coloring", pic.title, [el("p", { id: "where", cls: "big", "aria-live": "off" }), cv, numbers ? h2("Numbers") : null, numbers, h2("Colors"), colors, moves,
     row([done, btn("Sign my drawing", () => signPage(() => coloringPage("Back to coloring."))), btn("Save", () => savePic(true)), btn("Back to the coloring book", () => { if (user) savePic(false); bookListPage(); }, "Escape")])], cv, () => { if (user) savePic(false); bookListPage(); });
   cv.addEventListener("keydown", bookKey);
   cv.addEventListener("pointerdown", e => {
@@ -408,7 +412,8 @@ function coloringPage(note) {
   });
   repaintBook();
   if (note) { say(note + " " + partWords(pic, B.part), true); return; }
-  say(pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. Press C to hear all the color keys. " + partWords(pic, B.part), true);
+  const how = pic.byNumber ? "Color by number: " + legendWords(pic) + ". Press a part's number to color it, or a letter for any color. " : "";
+  say(pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. " + how + "Press C to hear all the color keys. " + partWords(pic, B.part), true);
 }
 function repaintBook() {
   const cv = $("book"); if (!cv) return;
@@ -433,6 +438,7 @@ function paintPart(color) { keep(); const msg = colorPart(pic, B.part, color); p
 function unpaint() { const it = bookPart(); if (!it || !it.fill) { play("wrong"); say(cap(it ? it.label : "this part") + " is not colored yet.", true); return; } keep(); const msg = uncolorPart(pic, B.part); play("erase"); repaintBook(); say(msg, true); }
 function bookUndo() { const u = hist.undo(pic); if (!u) { play("wrong"); say("Nothing to undo.", true); return; } pic = u; play("undo"); repaintBook(); say("Undone. " + partWords(pic, B.part), true); }
 function bookRedo() { const r = hist.redo(pic); if (!r) { play("wrong"); say("Nothing to redo.", true); return; } pic = r; play("redo"); repaintBook(); say("Redone. " + partWords(pic, B.part), true); }
+function colorKeysSay() { say((pic.byNumber ? "Numbers: " + legendWords(pic) + ". " : "") + "Color keys: " + COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + colorName(ck[1])).join(", ") + ".", true); }
 function bookKey(e) {
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) bookRedo(); else bookUndo(); return; }
@@ -443,12 +449,16 @@ function bookKey(e) {
     ArrowDown: () => movePart(1), ArrowRight: () => movePart(1), ArrowUp: () => movePart(-1), ArrowLeft: () => movePart(-1),
     Home: () => goPart(0), End: () => goPart(n - 1), " ": () => say(partWords(pic, B.part), true), Enter: () => say(partWords(pic, B.part), true),
     Backspace: unpaint, Delete: unpaint, u: nextBlank, U: nextBlank, d: () => say(describeText(pic), true), D: () => say(describeText(pic), true),
-    c: () => say("Color keys: " + COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + colorName(ck[1])).join(", ") + ".", true),
-    C: () => say("Color keys: " + COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + colorName(ck[1])).join(", ") + ".", true),
+    c: colorKeysSay, C: colorKeysSay,
     Escape: () => { if (user) savePic(false); bookListPage(); }
   }[k];
   if (act) { e.preventDefault(); e.stopPropagation(); act(); return; }
-  if (/^[1-9]$/.test(k)) { e.preventDefault(); goPart(+k - 1); return; }
+  if (/^[1-9]$/.test(k)) {
+    e.preventDefault();
+    if (!pic.byNumber) { goPart(+k - 1); return; }
+    const c = numberColor(pic, +k); if (!c) { play("wrong"); say("There is no number " + k + " in this picture. The numbers are: " + legendWords(pic) + ".", true); return; }
+    paintPart(c); return;
+  }
   const col = k.length === 1 ? colorForKey(k) : null;
   if (col) { e.preventDefault(); paintPart(col); }
 }
