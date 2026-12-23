@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drawing With Sona for phones (Android), Windows and web browsers (iPhone too).
+// Awesome Artists! for phones (Android), Windows and web browsers (iPhone too).
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // The drawing rules, the words that describe a picture, and the sounds are the same files the Linux app uses.
 "use strict";
-const NAME = "Drawing With Sona";
+const NAME = "Awesome Artists!";
 const $ = id => document.getElementById(id);
 const native = window.AppNative || null;
 const KEY = "sonadrawing";
@@ -73,7 +73,7 @@ function page(id, title, kids, focus, back) {
   const m = $("main"); m.innerHTML = "";
   const h = el("h1", { text: title, tabindex: "-1" }); m.appendChild(h);
   for (const k of kids.flat()) if (k) m.appendChild(k);
-  document.title = title + " - " + NAME; (focus || h).focus(); window.scrollTo(0, 0);
+  document.title = title === NAME ? NAME : title + " - " + NAME; (focus || h).focus(); window.scrollTo(0, 0);
 }
 
 // ---- Profiles ------------------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ function homePage(greet) {
   go.className = "main";
   const cont = pic && pic.items.length ? btn("Keep " + (pic.book ? "coloring" : "drawing") + (pic.title ? ": " + pic.title : ""), () => pic.book ? coloringPage() : drawPage()) : null;
   const book = btn("Coloring book", bookListPage, "Pictures to color with the letter keys, with descriptions");
-  page("home", (user ? user + "'s " : "") + NAME, [p_("Draw with the keyboard or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
+  page("home", NAME, [user ? p_("Hello, " + user + "!", "big") : null, p_("Draw with the keyboard or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
     go, book, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"),
     btn("Settings", settingsPage), btn("Help", () => helpPage(() => homePage())), btn(user ? "Sign out" : "Sign in", () => signInPage())], cont || go, () => signInPage());
   say((greet ? greet + " " : "") + "Choose Draw a new picture, Coloring book" + (cont ? ", Keep " + (pic.book ? "coloring" : "drawing") : "") + ", or My drawings.", true);
