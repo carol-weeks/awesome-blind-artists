@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Drawing With Sona for phones (Android), Windows and web browsers (iPhone too).
+// Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// The drawing rules, the words that describe a picture, and the sounds are the same files the Linux app uses.
+"use strict";
+const NAME = "Drawing With Sona";
+const $ = id => document.getElementById(id);
+const native = window.AppNative || null;
+const KEY = "sonadrawing";
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.users) return v; } catch (e) { /* none yet */ } return { last: null, users: {} }; }
+const P = load();
+function persist() { if (!user) return; try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { say("Could not save. The storage for this app may be full.", true); } }
+const DEFAULTS = { speech: true, rate: 1, sounds: true, effectsVolume: 70, tones: true, big: false, contrast: false };
+function fillSettings(s) { s = s || {}; for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k]; return s; }
+let user = null, S = fillSettings({}), guestSave = newSave();
+const prof = () => user ? P.users[user] : null;
+function save() { const p = prof(); if (!p) { guestSave = fixSave(guestSave); return guestSave; } p.save = fixSave(p.save); return p.save; }
+async function hashPin(pin, salt) {
+  const text = salt + ":" + pin;
+  if (window.crypto && crypto.subtle) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+  let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return "f" + h.toString(16);
+}
+
+// ---- Speech and sound ------------------------------------------------------------------------------
+let alt = false;
+function say(text, urgent) {
+  if (!text) return;
+  alt = !alt; $("status").textContent = text + (alt ? "" : " ");
+  if (!S.speech) return;
+  if (native && native.speak) native.speak(text, S.rate, !!urgent);
+  else if (window.speechSynthesis) { if (urgent) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = S.rate; u.lang = "en-US"; speechSynthesis.speak(u); }
+}
+let ac = null; const buffers = {};
+function audioCtx() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SK.SOUND_RATE }); } catch (e) { try { ac = new AudioContext(); } catch (e2) { ac = null; } } }
+  if (ac && ac.state === "suspended") ac.resume();
+  return ac;
+}
+function play(name, vol) {
+  if (!S.sounds) return; const a = audioCtx(); if (!a) return;
+  if (!buffers[name]) { const b = SK.makeSound(name); const buf = a.createBuffer(2, b.l.length, SK.SOUND_RATE); buf.copyToChannel(b.l, 0); buf.copyToChannel(b.r, 1); buffers[name] = buf; }
+  const src = a.createBufferSource(); src.buffer = buffers[name];
+  const g = a.createGain(); g.gain.value = (vol === undefined ? 1 : vol) * S.effectsVolume / 100;
+  src.connect(g).connect(a.destination); src.start();
+}
+function applyLooks() { document.body.classList.toggle("contrast", !!S.contrast); document.body.classList.toggle("big", !!S.big); }
+
+// ---- Building pages ----------------------------------------------------------------------------------
+let backFn = null, pageId = "";
+function el(tag, props, kids) {
+  const e = document.createElement(tag);
+  for (const k in props || {}) { if (k === "text") e.textContent = props[k]; else if (k === "cls") e.className = props[k]; else e.setAttribute(k, props[k]); }
+  for (const kid of kids || []) if (kid) e.appendChild(kid);
+  return e;
+}
+function btn(label, fn, desc) {
+  const b = el("button", { type: "button", text: label });
+  if (desc) { b.setAttribute("aria-description", desc); b.title = desc; }
+  b.addEventListener("click", () => { audioCtx(); play("click", 0.5); fn(); });
+  return b;
+}
+const p_ = (text, cls) => el("p", { text: text, cls: cls || "" });
+const h2 = text => el("h2", { text: text });
+const row = kids => el("div", { cls: "row" }, kids);
+function field(label, id, value, kind) { const inp = el("input", { type: kind || "text", id: id, autocomplete: "off" }); inp.value = value || ""; return [el("label", { for: id, text: label }), inp]; }
+function select(label, id, items, value, onChange) {
+  const s = el("select", { id: id }); for (const [v, t] of items) { const o = el("option", { value: v, text: t }); if (v === value) o.selected = true; s.appendChild(o); }
+  s.addEventListener("change", () => onChange(s.value));
+  return el("span", { cls: "pick" }, [el("label", { for: id, text: label }), s]);
+}
+function page(id, title, kids, focus, back) {
+  pageId = id; backFn = back || null;
+  const m = $("main"); m.innerHTML = "";
+  const h = el("h1", { text: title, tabindex: "-1" }); m.appendChild(h);
+  for (const k of kids.flat()) if (k) m.appendChild(k);
+  document.title = title + " - " + NAME; (focus || h).focus(); window.scrollTo(0, 0);
+}
+
+// ---- Profiles ------------------------------------------------------------------------------------------
+function signInPage(first) {
+  user = null;
+  const names = Object.keys(P.users).sort((a, b) => (b === P.last) - (a === P.last) || a.localeCompare(b));
+  const people = names.map(n => btn(n, () => signIn(n), (P.users[n].salt ? "Has a password. " : "") + fixSave(P.users[n].save).pictures.length + " drawings"));
+  const fresh = btn("New person", () => newPersonPage(), "Make a profile to keep your drawings");
+  page("signin", "Who is drawing today?", [p_(names.length ? "Choose your name. Your drawings and settings are kept for you." : "Make a profile to keep your drawings, or continue as a guest."),
+    ...people, fresh, btn("Continue as a guest", () => useProfile(null), "Drawings are not kept"), btn("Help", () => helpPage(() => signInPage()))], people[0] || fresh);
+  say((first ? "Welcome to " + NAME + "! Draw with the keyboard or a touch screen, and hear what you drew. " : "") + "Who is drawing today? Choose your name, make a new profile, or continue as a guest.", true);
+}
+function signIn(n) {
+  const u = P.users[n]; if (!u.salt) { useProfile(n); return; }
+  const [l, inp] = field("Password", "pw", "", "password");
+  const go = async () => { if (await hashPin(inp.value, u.salt) === u.hash) useProfile(n); else { play("wrong"); say("That password is not right. Try again.", true); inp.value = ""; inp.focus(); } };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  page("password", "Password for " + n, [l, inp, btn("Sign in", go), btn("Back", () => signInPage())], inp, () => signInPage());
+  say("Type the password for " + n + ", then press Sign in.", true);
+}
+function newPersonPage() {
+  const [nl, name] = field("Your name", "nm"), [l1, pw] = field("Password (you can leave it empty)", "p1", "", "password"), [l2, pw2] = field("Type the password again", "p2", "", "password");
+  name.maxLength = 30;
+  const make = btn("Make my profile", async () => {
+    const n = name.value.trim(); let err = "";
+    if (!n) err = "Type your name first."; else if (Object.keys(P.users).some(k => k.toLowerCase() === n.toLowerCase())) err = "There is already a profile called " + n + "."; else if (pw.value !== pw2.value) err = "The two passwords are not the same.";
+    if (err) { play("wrong"); say(err, true); return; }
+    const salt = pw.value ? Math.random().toString(36).slice(2) + Date.now().toString(36) : "";
+    P.users[n] = { salt: salt, hash: salt ? await hashPin(pw.value, salt) : "", settings: fillSettings({}), save: newSave() };
+    user = n; persist(); useProfile(n, true);
+  });
+  page("newperson", "New profile", [nl, name, l1, pw, l2, pw2, make, btn("Back", () => signInPage())], name, () => signInPage());
+  say("Let's make your profile. Type your name. A password is only needed if you want one. Then press Make my profile.", true);
+}
+function useProfile(n, fresh) {
+  user = n;
+  if (n) { const u = P.users[n]; u.settings = fillSettings(u.settings); u.save = fixSave(u.save); S = u.settings; P.last = n; persist(); }
+  else { S = fillSettings({}); guestSave = newSave(); }
+  applyLooks(); pic = null;
+  homePage(n ? (fresh ? "Welcome, " + n + "!" : "Welcome back, " + n + "!") : "Hello, guest! Your drawings won't be kept.");
+}
+
+// ---- Home ------------------------------------------------------------------------------------------------
+function homePage(greet) {
+  const s = save();
+  const go = btn("Draw a new picture", () => { pic = newPicture(); hist = new History(); drawPage(); }, "Start with an empty page");
+  go.className = "main";
+  const cont = pic && pic.items.length ? btn("Keep drawing" + (pic.title ? ": " + pic.title : ""), () => drawPage()) : null;
+  page("home", (user ? user + "'s " : "") + NAME, [p_("Draw with the keyboard or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
+    go, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"),
+    btn("Settings", settingsPage), btn("Help", () => helpPage(() => homePage())), btn(user ? "Sign out" : "Sign in", () => signInPage())], cont || go, () => signInPage());
+  say((greet ? greet + " " : "") + "Choose Draw a new picture" + (cont ? ", Keep drawing" : "") + ", or My drawings.", true);
+}
+
+// ---- The drawing page ---------------------------------------------------------------------------------------
+let pic = null, hist = new History();
+const T = { x: 50, y: 50, pen: false, stroke: null, tool: "pen", mode: "draw", color: "black", shape: "circle", size: "medium", width: "medium", fill: true, typing: null };
+const canvasPx = 1000;
+function drawPage(note, short) {
+  if (!pic) { pic = newPicture(); hist = new History(); }
+  T.pen = false; T.stroke = null; T.typing = null;
+  const cv = el("canvas", { id: "page", width: String(canvasPx), height: String(canvasPx), tabindex: "0", role: "application",
+    "aria-label": "Drawing page. Arrow keys move the pen, Space puts it down or lifts it, Enter puts a shape, W says where you are, D describes the picture. Shift and a color key, like Shift+R for red, colors something in. F1 for all keys.", "aria-describedby": "where" });
+  const modeRow = el("div", { cls: "row", role: "group", "aria-label": "What your finger or mouse does" }, [["draw", "Draw"], ["explore", "Explore: tell me what is here"], ["erase", "Erase"]].map(([m, t]) => {
+    const b = btn(t, () => setMode(m)); b.setAttribute("aria-pressed", T.mode === m ? "true" : "false"); b.dataset.mode = m; return b; }));
+  const toolRow = el("div", { cls: "row", role: "group", "aria-label": "Tool" }, [["pen", "Pen: draw lines"], ["shape", "Shapes"], ["words", "Words"]].map(([m, t]) => {
+    const b = btn(t, () => setTool(m)); b.setAttribute("aria-pressed", T.tool === m ? "true" : "false"); b.dataset.tool = m; return b; }));
+  const picks = el("div", { cls: "picks" }, [
+    select("Color", "color", COLORS.map(c => [c[0], c[1]]), T.color, v => { T.color = v; play("color"); say(colorName(v) + ".", true); }),
+    select("Shape", "shape", SHAPES, T.shape, v => { T.shape = v; say(shapeName(v) + ".", true); }),
+    select("Size", "size", SIZES.map(s => [s[0], s[1]]), T.size, v => { T.size = v; say(v + " size.", true); }),
+    select("Pen thickness", "thick", WIDTHS.map(s => [s[0], s[1]]), T.width, v => { T.width = v; say(v + " pen.", true); }),
+    select("Page color", "pagecolor", PAGE_COLORS.map(c => [c, colorOf(c)[1]]), pic.page, v => { keep(); pic.page = v; repaint(); say("The page is " + colorName(v) + ".", true); }),
+    (() => { const c = el("input", { type: "checkbox", id: "fill" }); c.checked = T.fill; c.addEventListener("change", () => { T.fill = c.checked; say(T.fill ? "Shapes are filled." : "Shapes are outlines.", true); }); return el("span", { cls: "pick" }, [c, el("label", { for: "fill", text: "Fill shapes" })]); })()]);
+  const pad = el("div", { cls: "pad", role: "group", "aria-label": "Move the pen" }, [
+    btn("↖ Up left", () => move(-1, -1)), btn("↑ Up", () => move(0, -1)), btn("↗ Up right", () => move(1, -1)),
+    btn("← Left", () => move(-1, 0)), btn(T.pen ? "Lift the pen" : "Put the pen down", togglePen, "Space"), btn("→ Right", () => move(1, 0)),
+    btn("↙ Down left", () => move(-1, 1)), btn("↓ Down", () => move(0, 1)), btn("↘ Down right", () => move(1, 1))]);
+  pad.children[4].id = "penbtn";
+  const actions = row([btn("Put the shape here", stampShape, "Enter"), btn("Where am I?", whereAmI, "W"), btn("Erase what is here", eraseHere, "Delete"),
+    btn("Undo", undo, "Control+Z"), btn("Redo", redo, "Control+Y"), btn("Describe my picture", () => describeNow(), "D"), btn("Color in", colorPickPage, "Hold Shift and press a color's key, like Shift+R for red")]);
+  const [dl, di] = field("Describe what to draw, for example: a red house, a sun and two trees", "drawit");
+  const drawIt = btn("Draw It", () => drawIt_(di));
+  di.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); drawIt_(di); } });
+  const [wl, wi] = field("Words to write on the picture", "words");
+  const writeB = btn("Write them where the pen is", () => writeWords(wi.value, wi));
+  wi.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); writeWords(wi.value, wi); } });
+  const [tl, ti] = field("Name of this picture", "title", pic.title);
+  ti.addEventListener("change", () => { pic.title = ti.value.trim().slice(0, 60); });
+  const done = btn("I'm done", donePage, "Hear what your picture shows, then save it"); done.className = "main";
+  page("draw", pic.title || "New picture", [el("p", { id: "where", cls: "big", "aria-live": "off" }), cv, pad, actions, modeRow, toolRow, picks,
+    h2("Draw It"), dl, di, drawIt, h2("Write words"), wl, wi, writeB, h2("This picture"), tl, ti,
+    row([done, btn("Save", () => savePic(true)), btn("Clear the page", clearPage), btn("Back", () => homePage(), "Escape")])], cv, () => homePage());
+  hookCanvas(cv);
+  repaint();
+  if (short && note) { say(note, true); return; }
+  say((note ? note + " " : "") + "The drawing page. The pen is " + placeWords(T.x, T.y) + ", lifted. Use the arrow keys to move, Space to draw. Or type in Draw It below. Press F1 for all the keys.", true);
+}
+function setMode(m) { T.mode = m; document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false")); say({ draw: "Draw mode: your finger draws.", explore: "Explore mode: touch the page to hear what is there.", erase: "Erase mode: touch a thing to erase it." }[m], true); }
+function setTool(t) { T.tool = t; document.querySelectorAll("[data-tool]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === t ? "true" : "false")); if (T.pen && t !== "pen") togglePen(); say({ pen: "Pen: draws lines.", shape: "Shapes: Enter or a touch puts a " + shapeName(T.shape) + ".", words: "Words: type, then Enter writes them where the pen is." }[t], true); if (t === "words") startTyping(); }
+function keep() { hist.keep(pic); }
+function repaint() {
+  const cv = $("page"); if (!cv) return;
+  const c = cv.getContext("2d"), s = canvasPx / PAGE;
+  paintTo(c, pic, canvasPx, canvasPx);
+  // the pen
+  c.save(); c.lineWidth = 4; c.strokeStyle = pic.page === "black" ? "#ffeb3b" : "#c2185b";
+  c.beginPath(); c.arc(T.x * s, T.y * s, T.pen ? 9 : 14, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.moveTo(T.x * s - 22, T.y * s); c.lineTo(T.x * s + 22, T.y * s); c.moveTo(T.x * s, T.y * s - 22); c.lineTo(T.x * s, T.y * s + 22); c.stroke(); c.restore();
+  const w = $("where"); if (w) w.textContent = "Pen " + (T.pen ? "down (drawing)" : "up") + ", " + placeWords(T.x, T.y) + ". " + capFirst(colorName(T.color)) + ", " + (T.tool === "shape" ? T.size + " " + shapeName(T.shape) : T.tool === "words" ? "words" : T.width + " pen") + ". " + pic.items.length + " things.";
+  const pb = $("penbtn"); if (pb) pb.textContent = T.pen ? "Lift the pen" : "Put the pen down";
+}
+function capFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function paintTo(c, p, w, h) {
+  const f = fitPage(w, h);
+  c.fillStyle = colorHex(p.page); c.fillRect(0, 0, w, h);
+  c.save(); c.translate(f.x, f.y); c.scale(f.scale, f.scale); c.lineCap = "round"; c.lineJoin = "round";
+  for (const o of paintOps(p)) {
+    if (o.op === "dot") { c.fillStyle = o.color; c.beginPath(); c.arc(o.x, o.y, o.r, 0, Math.PI * 2); c.fill(); continue; }
+    if (o.op === "text") { c.fillStyle = o.color; c.font = "bold " + o.size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(o.text, o.x, o.y); continue; }
+    c.beginPath(); o.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (o.closed) c.closePath();
+    if (o.fill) { c.fillStyle = o.color; c.fill(); }
+    c.strokeStyle = o.edge || o.color; c.lineWidth = o.width; c.stroke();
+  }
+  c.restore();
+}
+// ---- the pen, from the keyboard or the buttons
+let lastTone = "";
+function move(dx, dy, far) {
+  const step = far ? BIG_STEP : STEP;
+  let nx = T.x + dx * step, ny = T.y + dy * step, hit = false;
+  if (nx < 0 || nx > PAGE || ny < 0 || ny > PAGE) { hit = true; nx = clamp(nx); ny = clamp(ny); }
+  const crossed = !T.pen && itemsAt(pic, nx, ny, 1).length > 0;
+  T.x = nx; T.y = ny;
+  if (T.pen && T.stroke) addPoint(T.stroke, nx, ny);
+  if (hit) { play("bump"); say("Edge of the page.", true); }
+  else { if (S.tones) play(SK.posSound(nx, ny), 0.7); if (crossed) play("cross", 0.8); }
+  repaint();
+}
+function togglePen() {
+  if (T.tool !== "pen") { setTool("pen"); }
+  if (!T.pen) { keep(); T.stroke = startStroke(pic, T.x, T.y, T.color, T.width); T.pen = true; play("pendown"); say("Pen down. Move to draw " + colorName(T.color) + ".", true); }
+  else { T.pen = false; const st = T.stroke; T.stroke = null; play("penup"); say("Pen up. You drew " + (st ? itemName(st, pic) : "a line") + ".", true); }
+  repaint();
+}
+function stampShape() {
+  if (T.tool === "words") { startTyping(); return; }
+  keep(); const it = addShape(pic, T.shape, T.x, T.y, T.size, T.color, T.fill, T.width);
+  play("stamp"); say("You put " + itemName(it, pic) + ".", true); repaint();
+}
+function whereAmI() { say("The pen is " + (T.pen ? "down" : "up") + ", " + cursorWords(T.x, T.y) + ". " + hereWords(pic, T.x, T.y), true); }
+function eraseHere() {
+  const at = itemsAt(pic, T.x, T.y); if (!at.length) { play("wrong"); say("Nothing here to erase.", true); return; }
+  keep(); pic.items = pic.items.filter(it => it !== at[0]); play("erase"); say("Erased " + itemName(at[0], pic) + ".", true); repaint();
+}
+function undo() { const u = hist.undo(pic); if (!u) { play("wrong"); say("Nothing to undo.", true); return; } pic = u; T.pen = false; T.stroke = null; play("undo"); say("Undone. " + pic.items.length + " things.", true); repaint(); }
+function redo() { const r = hist.redo(pic); if (!r) { play("wrong"); say("Nothing to redo.", true); return; } pic = r; play("redo"); say("Redone. " + pic.items.length + " things.", true); repaint(); }
+function jumpTo(n) { const sp = keypadSpot(n); if (!sp) return; if (T.pen) togglePen(); T.x = sp[0]; T.y = sp[1]; play(SK.posSound(T.x, T.y)); say("The pen is " + placeWords(T.x, T.y) + ". " + hereWords(pic, T.x, T.y), true); repaint(); }
+function thingJump(dir) {
+  if (!pic.items.length) { say("Nothing drawn yet.", true); return; }
+  T.thing = ((T.thing === undefined ? -1 : T.thing) + dir + pic.items.length) % pic.items.length;
+  const it = pic.items[T.thing], c = center(it); if (T.pen) togglePen(); T.x = c[0]; T.y = c[1];
+  play(SK.posSound(T.x, T.y)); say("Thing " + (T.thing + 1) + " of " + pic.items.length + ": " + itemName(it, pic) + ".", true); repaint();
+}
+function drawIt_(inp) {
+  const text = inp.value.trim(); if (!text) { say("Type what to draw first, for example: a house with a red roof and a sun.", true); inp.focus(); return; }
+  keep(); const res = drawFromWords(pic, text);
+  if (!res.drawn.length) { hist.undo(pic); play("wrong"); } else { play("done"); inp.value = ""; }
+  repaint(); say(drawItWords(res), true);
+}
+function writeWords(text, inp) {
+  text = String(text || "").trim(); if (!text) { say("Type the words to write first.", true); if (inp) inp.focus(); return; }
+  keep(); const it = addText(pic, text, T.x, T.y, T.size, T.color); if (inp) inp.value = "";
+  play("stamp"); say("Wrote " + itemName(it, pic) + ".", true); repaint();
+}
+// typing words straight onto the page from the keyboard (Insert or slash), Enter writes them
+function startTyping() { T.typing = ""; say("Type the words. Enter writes them where the pen is. Escape stops.", true); const cv = $("page"); if (cv) cv.focus(); }
+function clearPage() { if (!pic.items.length) { say("The page is already empty.", true); return; } if (!confirm("Clear the whole page? Undo can bring it back.")) return; keep(); pic.items = []; play("erase"); say("The page is clear.", true); repaint(); }
+function describeNow() { say(describeText(pic), true); }
+function savePic(tell) {
+  if (!pic.items.length) { if (tell) say("Draw something first.", true); return null; }
+  const kept = storePicture(save(), pic); pic.title = kept.title; persist();
+  if (tell) { play("saved"); say(user ? "Saved as " + kept.title + " in My drawings." : "Saved for now. Guests' drawings are not kept after you sign out.", true); }
+  return kept;
+}
+// ---- touch and mouse
+function hookCanvas(cv) {
+  let down = false, lastSpoken = 0, lastWords = "";
+  const spot = e => { const r = cv.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width * PAGE), clamp((e.clientY - r.top) / r.height * PAGE)]; };
+  cv.addEventListener("pointerdown", e => {
+    e.preventDefault(); cv.focus(); audioCtx(); cv.setPointerCapture(e.pointerId); down = true;
+    const [x, y] = spot(e); T.x = x; T.y = y;
+    if (T.mode === "explore") { exploreAt(x, y, true); return; }
+    if (T.mode === "erase") { eraseHere(); return; }
+    if (T.tool === "shape") { stampShape(); down = false; return; }
+    if (T.tool === "words") { startTyping(); down = false; return; }
+    keep(); T.stroke = startStroke(pic, x, y, T.color, T.width); play("pendown", 0.5); repaint();
+  });
+  cv.addEventListener("pointermove", e => {
+    if (T.mode === "explore" && (down || e.pointerType === "mouse")) { const [x, y] = spot(e); exploreAt(x, y); return; }
+    if (!down) return;
+    const [x, y] = spot(e); T.x = x; T.y = y;
+    if (T.mode === "erase") { const at = itemsAt(pic, x, y); if (at.length) eraseHere(); return; }
+    if (T.stroke) { addPoint(T.stroke, x, y); repaint(); }
+  });
+  const end = () => {
+    if (!down) return; down = false;
+    if (T.stroke && T.mode === "draw") { const st = T.stroke; T.stroke = null; play("penup", 0.5); say("You drew " + itemName(st, pic) + ".", true); repaint(); }
+  };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  function exploreAt(x, y, now) {
+    T.x = x; T.y = y; repaint();
+    const words = hereWords(pic, x, y), t = Date.now();
+    if (S.tones) play(SK.posSound(x, y), 0.5);
+    if (now || (words !== lastWords && t - lastSpoken > 600)) { lastWords = words; lastSpoken = t; if (words.startsWith("Here")) play("cross", 0.7); say(words.startsWith("Here") ? words : words + " You are " + placeWords(x, y) + ".", true); }
+  }
+  cv.addEventListener("keydown", e => canvasKey(e));
+}
+function canvasKey(e) {
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  if (T.typing !== null && !ctrl) {
+    if (k === "Enter") { e.preventDefault(); const t = T.typing; T.typing = null; writeWords(t); return; }
+    if (k === "Escape") { e.preventDefault(); T.typing = null; say("Stopped writing.", true); return; }
+    if (k === "Backspace") { e.preventDefault(); T.typing = T.typing.slice(0, -1); say(T.typing ? T.typing : "Nothing typed.", true); return; }
+    if (k.length === 1) { e.preventDefault(); T.typing += k; say(k === " " ? "space" : k, true); return; }
+    return;
+  }
+  if (e.shiftKey && !ctrl && !e.altKey && k.length === 1) { const col = colorForKey(k); if (col) { e.preventDefault(); askColor(col); return; } }
+  const act = {
+    ArrowUp: () => move(0, -1, e.shiftKey), ArrowDown: () => move(0, 1, e.shiftKey), ArrowLeft: () => move(-1, 0, e.shiftKey), ArrowRight: () => move(1, 0, e.shiftKey),
+    Home: () => move(-1, -1, e.shiftKey), PageUp: () => move(1, -1, e.shiftKey), End: () => move(-1, 1, e.shiftKey), PageDown: () => move(1, 1, e.shiftKey),
+    " ": togglePen, Enter: stampShape, Delete: eraseHere, Backspace: eraseHere, Insert: startTyping, "/": startTyping,
+    w: whereAmI, W: whereAmI, q: whereAmI, Q: whereAmI, d: describeNow, D: describeNow,
+    s: () => { T.shape = cycle(SHAPES, T.shape, e.shiftKey ? -1 : 1); T.tool = "shape"; sync(); say(shapeName(T.shape) + ". Enter puts it.", true); },
+    S: () => { T.shape = cycle(SHAPES, T.shape, -1); T.tool = "shape"; sync(); say(shapeName(T.shape) + ". Enter puts it.", true); },
+    c: () => { T.color = cycle(COLORS, T.color, e.shiftKey ? -1 : 1); sync(); play("color"); say(colorName(T.color) + ".", true); },
+    C: () => { T.color = cycle(COLORS, T.color, -1); sync(); play("color"); say(colorName(T.color) + ".", true); },
+    f: () => { T.fill = !T.fill; sync(); say(T.fill ? "Shapes are filled." : "Shapes are outlines.", true); }, F: () => { T.fill = !T.fill; sync(); say(T.fill ? "Shapes are filled." : "Shapes are outlines.", true); },
+    t: () => { T.width = cycle(WIDTHS, T.width, 1); sync(); say(T.width + " pen.", true); }, T: () => { T.width = cycle(WIDTHS, T.width, 1); sync(); say(T.width + " pen.", true); },
+    "+": () => { T.size = cycle(SIZES, T.size, 1); sync(); say(T.size + " size.", true); }, "=": () => { T.size = cycle(SIZES, T.size, 1); sync(); say(T.size + " size.", true); },
+    "-": () => { T.size = cycle(SIZES, T.size, -1); sync(); say(T.size + " size.", true); },
+    b: () => { keep(); pic.page = PAGE_COLORS[(PAGE_COLORS.indexOf(pic.page) + 1) % PAGE_COLORS.length]; sync(); repaint(); say("The page is " + colorName(pic.page) + ".", true); },
+    e: () => setMode(T.mode === "erase" ? "draw" : "erase"), x: () => setMode(T.mode === "explore" ? "draw" : "explore"),
+    "[": () => thingJump(-1), "]": () => thingJump(1), g: () => { const i = $("drawit"); if (i) { i.focus(); say("Draw It. Describe what to draw, then press Enter.", true); } },
+    p: () => setTool("pen"), Escape: () => { if (T.pen) togglePen(); else homePage(); }
+  }[k];
+  if (ctrl && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+  if (ctrl && (k === "y" || k === "Y")) { e.preventDefault(); redo(); return; }
+  if (ctrl || e.altKey) return;
+  if (/^[1-9]$/.test(k)) { e.preventDefault(); jumpTo(k); return; }
+  if (k === "0") { e.preventDefault(); jumpTo(5); return; }
+  if (act) { e.preventDefault(); act(); }
+}
+// ---- coloring: a key for each color, then "Where do you want red?"
+function colorPickPage() {
+  if (T.pen) togglePen();
+  const kids = COLORS.map(c => btn(c[1] + " (Shift+" + keyForColor(c[0]) + ")", () => askColor(c[0])));
+  page("colors", "Which color?", [p_("Choose a color. On the drawing page you can also hold Shift and press the color's key."), el("div", { cls: "row" }, kids)], kids[0], () => drawPage("Back to the drawing.", true));
+  say("Which color? " + colorKeyWords() + ".", true);
+}
+function askColor(color) {
+  if (T.pen) togglePen();
+  const name = colorName(color), choices = colorChoices(pic, T.x, T.y, color);
+  play("color");
+  const kids = choices.map((c, i) => btn((i + 1) + ". " + c.label, () => {
+    keep(); const msg = applyColor(pic, c, color);
+    if (c.kind === "pen") { T.color = color; }
+    play("stamp"); drawPage(msg, true);
+  }));
+  const list = el("div", { cls: "choices", role: "group", "aria-label": "Where do you want " + name + "?" }, kids);
+  list.addEventListener("keydown", e => {
+    const i = kids.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const j = Math.max(0, Math.min(kids.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))); kids[j].focus(); }
+    else if (/^[1-9]$/.test(e.key) && kids[+e.key - 1]) { e.preventDefault(); kids[+e.key - 1].click(); }
+  });
+  page("color", "Where do you want " + name + "?", [p_("The pen is " + placeWords(T.x, T.y) + ". Choose where the " + name + " goes. Up and down arrows move through the choices, Enter picks one, or press its number. Escape goes back."), list,
+    row([btn("Back to the drawing", () => drawPage("Back to the drawing.", true), "Escape")])], kids[0], () => drawPage("Back to the drawing.", true));
+  say("Where do you want " + name + "? " + choices.length + " choices. 1, " + choices[0].label + ". Use the up and down arrows, then Enter.", true);
+}
+function sync() {
+  const set = (id, v) => { const x = $(id); if (x) { if (x.type === "checkbox") x.checked = v; else x.value = v; } };
+  set("color", T.color); set("shape", T.shape); set("size", T.size); set("thick", T.width); set("fill", T.fill); set("pagecolor", pic.page);
+  document.querySelectorAll("[data-tool]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === T.tool ? "true" : "false"));
+  repaint();
+}
+
+// ---- Done: the description, saving, wallpaper ----------------------------------------------------------------
+function donePage() {
+  if (T.pen) togglePen();
+  if (!pic.items.length) { play("wrong"); say("The page is empty. Draw something first, or type in Draw It.", true); return; }
+  const d = describePicture(pic);
+  const kept = savePic(false);
+  play("done");
+  page("done", "Your picture: " + kept.title, [el("section", { cls: "card", "aria-label": "What your picture shows" }, [p_(d.summary, "big"), el("ul", {}, d.lines.map(l => el("li", { text: l })))]),
+    row([btn("Read it again", () => say(describeText(pic), true)), btn("Keep drawing", () => drawPage()), btn("Save as a picture file", () => exportPng(pic)),
+      native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(pic)) : null,
+      native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(pic)) : null,
+      btn("My drawings", galleryPage), btn("Home", () => homePage())]),
+    native && native.setWallpaper ? null : p_("To use it as wallpaper on an iPhone or a computer: press Save as a picture file, then choose the picture in your phone's or computer's wallpaper settings.")], null, () => drawPage());
+  say("Here is your picture. " + describeText(pic) + (user ? " It is saved in My drawings." : ""), true);
+}
+function pngData(p, w, h) { const c = el("canvas", { width: String(w), height: String(h) }); paintTo(c.getContext("2d"), p, w, h); return c.toDataURL("image/png"); }
+function fileName(p) { return (p.title || "Drawing").replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-") || "Drawing"; }
+function exportPng(p) {
+  const data = pngData(p, 1600, 1600);
+  if (native && native.savePicture) { const where = native.savePicture(fileName(p) + ".png", data); play("saved"); say(where ? "Saved the picture in " + where + "." : "The picture could not be saved.", true); return; }
+  const a = el("a", { href: data, download: fileName(p) + ".png" }); document.body.appendChild(a); a.click(); a.remove();
+  play("saved"); say("The picture file " + fileName(p) + ".png is downloading. You can find it in your Downloads.", true);
+}
+function screenSize() { return [Math.max(1280, Math.round(screen.width * (window.devicePixelRatio || 1))), Math.max(720, Math.round(screen.height * (window.devicePixelRatio || 1)))]; }
+function wallpaper(p) { const [w, h] = screenSize(); const ok = native.setWallpaper(fileName(p) + ".png", pngData(p, w, h)); play(ok ? "saved" : "wrong"); say(ok ? "Your picture is now your wallpaper." : "The wallpaper could not be changed.", true); }
+function screensaver(p) { const [w, h] = screenSize(); const msg = native.setScreensaver(fileName(p) + ".png", pngData(p, w, h)); play("saved"); say(msg || "Your picture is in your screen saver.", true); }
+
+// ---- My drawings -------------------------------------------------------------------------------------------------
+function galleryPage() {
+  const s = save();
+  const items = s.pictures.map((x, i) => {
+    const open = btn(pictureLine(x), () => { pic = fixPicture(JSON.parse(JSON.stringify(x))); hist = new History(); drawPage("Opened " + x.title + "."); });
+    return el("div", { cls: "mark" }, [open, row([btn("Describe", () => say(describeText(x), true)), btn("Save as a picture file", () => exportPng(x)),
+      native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(x)) : null, native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(x)) : null,
+      btn("Delete", () => { if (!confirm("Delete " + x.title + "?")) return; s.pictures.splice(i, 1); persist(); play("erase"); galleryPage(); say("Deleted " + x.title + ".", true); })])]);
+  });
+  page("gallery", "My drawings", [s.pictures.length ? p_("Choose a drawing to keep drawing it.") : p_("No drawings yet. Draw a picture and press I'm done or Save."), ...items, btn("Back", () => homePage())], items[0] ? items[0].firstChild : null, () => homePage());
+  say(s.pictures.length + " drawings.", true);
+}
+
+// ---- Settings and help -----------------------------------------------------------------------------------------------
+function settingsPage() {
+  const check = (label, k, desc) => { const b = btn(label + ": " + (S[k] ? "on" : "off"), () => { S[k] = !S[k]; persist(); applyLooks(); settingsPage(); say(label + " " + (S[k] ? "on." : "off."), true); }, desc); b.setAttribute("aria-pressed", S[k] ? "true" : "false"); return b; };
+  page("settings", "Settings", [check("The app's voice", "speech", "Says what happens. Turn it off if your screen reader reads enough"),
+    row([btn("Voice slower", () => { S.rate = Math.max(0.5, Math.round((S.rate - 0.1) * 10) / 10); persist(); say("Voice speed " + S.rate + ".", true); }), btn("Voice faster", () => { S.rate = Math.min(2.5, Math.round((S.rate + 0.1) * 10) / 10); persist(); say("Voice speed " + S.rate + ".", true); })]),
+    check("Sound effects", "sounds"), check("Pen tones (high at the top, left and right in your ears)", "tones"), check("Large text", "big"), check("High contrast", "contrast"), btn("Back", () => homePage())], null, () => homePage());
+  say("Settings.", true);
+}
+function helpPage(back) {
+  page("help", "Help", [...HELP_TEXT.split("\n\n").map(t => p_(t)), p_(NAME + " " + VERSION + ". Free software under the GNU AGPL. Copyright 2026 Carol and Josh."), btn("Back", back)], null, back);
+  say(HELP_TEXT.split("\n\n")[0], true);
+}
+
+// ---- Keys everywhere -------------------------------------------------------------------------------------------------
+document.addEventListener("keydown", e => {
+  if (e.key === "F1") { e.preventDefault(); const was = pageId; helpPage(() => was === "draw" ? drawPage() : homePage()); return; }
+  if (e.target && e.target.id === "page") return;          // the drawing page handles its own keys
+  const typing = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  if (e.key === "Escape" && backFn && !typing) { e.preventDefault(); backFn(); }
+});
+// The Android app calls these.
+window.appBack = () => { if (backFn) { backFn(); return true; } return false; };
+window.appPause = () => { if (pic && pic.items.length && user) savePic(false); persist(); };
+window.addEventListener("DOMContentLoaded", () => { window.addEventListener("pagehide", () => window.appPause()); signInPage(true); });
