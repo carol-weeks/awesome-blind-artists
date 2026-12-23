@@ -19,7 +19,7 @@ const WWW = GLib.getenv("SONA_DRAWING_WWW") || GLib.build_filenamev([HERE, "..",
 const SILENT = !!GLib.getenv("SONA_DRAWING_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture })");
+  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-drawing"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
@@ -252,13 +252,14 @@ class Win {
   homePage(greet) {
     const s = this.save();
     const go = this.button("_Draw a new picture", () => { this.pic = NS.newPicture(); this.hist = new NS.History(); this.drawPage(); }, "Start with an empty page");
-    const cont = this.pic && this.pic.items.length ? this.button("_Keep drawing" + (this.pic.title ? ": " + this.plain(this.pic.title) : ""), () => this.drawPage()) : null;
+    const cont = this.pic && this.pic.items.length ? this.button("_Keep " + (this.pic.book ? "coloring" : "drawing") + (this.pic.title ? ": " + this.plain(this.pic.title) : ""), () => this.pic.book ? this.coloringPage() : this.drawPage()) : null;
+    const book = this.button("Coloring _book", () => this.bookListPage(), "Pictures to color with the letter keys, with descriptions");
     this.back = () => this.signInPage();
     this.page("home", (this.user ? this.user + "'s " : "") + NAME, [this.label("Draw with the keyboard, a mouse or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
-      cont, go, this.button("_My drawings (" + s.pictures.length + ")", () => this.galleryPage(), "Open, describe, or use a drawing as your wallpaper"),
+      cont, go, book, this.button("_My drawings (" + s.pictures.length + ")", () => this.galleryPage(), "Open, describe, or use a drawing as your wallpaper"),
       this.button("Se_ttings", () => this.settingsPage()), this.button("_Help", () => this.helpPage(() => this.homePage())),
       this.button(this.user ? "Sign _out" : "Sign _in", () => this.signInPage()), this.button("_Quit", () => this.quit())], cont || go);
-    this.say((greet ? greet + " " : "") + "Choose Draw a new picture" + (cont ? ", Keep drawing" : "") + ", or My drawings.", true);
+    this.say((greet ? greet + " " : "") + "Choose Draw a new picture, Coloring book" + (cont ? ", Keep " + (this.pic.book ? "coloring" : "drawing") : "") + ", or My drawings.", true);
   }
   // ---- the drawing page
   combo(label, items, active, onChange, desc) {
@@ -519,6 +520,86 @@ class Win {
         this.button("_Back", () => after(), "Escape")])], ne);
     this.say("Sign your drawing. Your signature: " + (ne.get_text() || "empty") + ". Type to change it, then press Enter.", true);
   }
+  // ---- the coloring book: the arrow keys go from part to part, a letter colors the part
+  bookListPage() {
+    const btns = NS.BOOK.map(bp => this.button(bp.title, () => { this.pic = NS.newBookPicture(bp.id); this.hist = new NS.History(); this.bookAt = 0; this.coloringPage(); }, bp.about, bp.title + ". " + bp.about));
+    const list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }); for (const b of btns) { b.get_child().set_xalign(0); list.pack_start(b, false, false, 0); }
+    this.back = () => this.homePage();
+    this.page("book", "Coloring book", [this.label("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), list, this.button("_Back", () => this.homePage(), "Escape")], btns[0]);
+    this.say("Coloring book. " + NS.BOOK.length + " pictures. " + NS.BOOK.map(b => b.title).join(", ") + ".", true);
+  }
+  coloringPage(note) {
+    const bp = NS.bookPage(this.pic.book), parts = NS.bookParts(this.pic);
+    if (!(this.bookAt < parts.length)) this.bookAt = 0;
+    const area = new Gtk.DrawingArea({ can_focus: true, hexpand: true, vexpand: true, height_request: 560, width_request: 560 });
+    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.TOUCH_MASK);
+    this.name(area, "Coloring page, " + this.pic.title, "Up and down arrows go from part to part. A letter colors the part, like R for red or B for blue. D describes the picture. F1 for all keys");
+    area.connect("draw", (w, cr) => { this.paintBook(w, cr); cr.$dispose(); return true; });
+    area.connect("button-press-event", (w, ev) => {
+      w.grab_focus(); const [, ex, ey] = ev.get_coords(), f = NS.fitPage(w.get_allocated_width(), w.get_allocated_height());
+      const k = NS.partAt(this.pic, (ex - f.x) / f.scale, (ey - f.y) / f.scale);
+      if (k < 0) { this.fx.play("bump"); return true; }
+      this.goPart(k); return true;
+    });
+    this.bookArea = area;
+    this.where = this.label("", "big", true);
+    const side = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6, width_request: 330 });
+    const grid = new Gtk.Grid({ row_spacing: 4, column_spacing: 4, column_homogeneous: true });
+    NS.COLOR_KEYS.forEach((ck, i) => grid.attach(this.button(NS.colorOf(ck[1])[1] + " (" + ck[0].toUpperCase() + ")", () => this.paintPart(ck[1]), "Colors the part you are on"), i % 2, Math.floor(i / 2), 1, 1));
+    side.pack_start(this.label("Colors", "heading"), false, false, 0); side.pack_start(grid, false, false, 0);
+    for (const b of [this.button("_Previous part", () => this.movePart(-1), "Up arrow"), this.button("_Next part", () => this.movePart(1), "Down arrow"), this.button("Next part not colored", () => this.nextBlank(), "U"),
+      this.button("Say this part again", () => this.say(NS.partWords(this.pic, this.bookAt), true), "Space"), this.button("Take the color off", () => this.unpaint(), "Backspace"),
+      this.button("Describe my pi_cture", () => this.describeNow(), "D"), this.button("_Undo", () => this.bookUndo(), "Control+Z"), this.button("_Redo", () => this.bookRedo(), "Control+Y")]) side.pack_start(b, false, false, 0);
+    const top = new Gtk.Box({ spacing: 12 }); top.pack_start(area, true, true, 0); top.pack_start(side, false, false, 0);
+    const leave = () => { if (this.user) this.savePic(false); this.bookListPage(); };
+    this.back = leave;
+    this.page("coloring", this.pic.title, [this.where, top, this.row([this.button("I'm _done", () => this.donePage(), "Hear your picture, then save it"), this.button("Sign my drawing", () => this.signPage(() => this.coloringPage("Back to coloring."))),
+      this.button("_Save", () => this.savePic(true)), this.button("_Back to the coloring book", leave, "Escape")])], area);
+    this.updateWhere();
+    if (note) { this.say(note + " " + NS.partWords(this.pic, this.bookAt), true); return; }
+    this.say(this.pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. Press C to hear all the color keys. " + NS.partWords(this.pic, this.bookAt), true);
+  }
+  paintBook(w, cr) {
+    const W = w.get_allocated_width(), H = w.get_allocated_height();
+    paint(cr, this.pic, W, H);
+    const it = NS.bookParts(this.pic)[this.bookAt];
+    if (it) {
+      const f = NS.fitPage(W, H), pts = NS.outline(it);
+      const path = () => { pts.forEach((q, i) => i ? cr.lineTo(f.x + q[0] * f.scale, f.y + q[1] * f.scale) : cr.moveTo(f.x + q[0] * f.scale, f.y + q[1] * f.scale)); cr.closePath(); };
+      path(); cr.setDash([10, 6], 0); cr.setLineWidth(5); cr.setSourceRGB(0.76, 0.09, 0.36); cr.stroke();
+      path(); cr.setDash([10, 6], 8); cr.setLineWidth(2); cr.setSourceRGB(1, 1, 1); cr.stroke(); cr.setDash([], 0);
+    }
+    if (w.has_focus()) { cr.setSourceRGB(0.96, 0.65, 0.14); cr.setLineWidth(6); cr.rectangle(3, 3, W - 6, H - 6); cr.stroke(); }
+  }
+  updateWhere() { if (this.where) this.where.set_text(NS.partWords(this.pic, this.bookAt)); if (this.bookArea) this.bookArea.queue_draw(); }
+  partSound() { const it = NS.bookParts(this.pic)[this.bookAt]; if (it && this.settings.tones) this.fx.play(NS.SK.posSound(it.x, it.y), 0.7); }
+  goPart(k) { const n = NS.bookParts(this.pic).length; if (k < 0 || k >= n) { this.fx.play("wrong"); return; } this.bookAt = k; this.partSound(); this.updateWhere(); this.say(NS.partWords(this.pic, k), true); }
+  movePart(d) { const n = NS.bookParts(this.pic).length; this.goPart((this.bookAt + d + n) % n); }
+  nextBlank() { const k = NS.nextUncolored(this.pic, this.bookAt); if (k < 0) { this.fx.play("done"); this.say("Every part is colored. Press D to hear your picture.", true); return; } this.goPart(k); }
+  paintPart(color) { this.keep(); const msg = NS.colorPart(this.pic, this.bookAt, color); this.fx.play("color"); this.updateWhere(); if (this.user) this.savePic(false); this.say(msg, true); }
+  unpaint() {
+    const it = NS.bookParts(this.pic)[this.bookAt]; if (!it || !it.fill) { this.fx.play("wrong"); this.say(NS.cap(it ? it.label : "this part") + " is not colored yet.", true); return; }
+    this.keep(); const msg = NS.uncolorPart(this.pic, this.bookAt); this.fx.play("erase"); this.updateWhere(); this.say(msg, true);
+  }
+  bookUndo() { const u = this.hist.undo(this.pic); if (!u) { this.fx.play("wrong"); this.say("Nothing to undo.", true); return; } this.pic = u; this.fx.play("undo"); this.updateWhere(); this.say("Undone. " + NS.partWords(this.pic, this.bookAt), true); }
+  bookRedo() { const r = this.hist.redo(this.pic); if (!r) { this.fx.play("wrong"); this.say("Nothing to redo.", true); return; } this.pic = r; this.fx.play("redo"); this.updateWhere(); this.say("Redone. " + NS.partWords(this.pic, this.bookAt), true); }
+  bookKey(name, ev, shift, ctrl) {
+    if (ctrl && (name === "z" || name === "Z")) { if (shift) this.bookRedo(); else this.bookUndo(); return true; }
+    if (ctrl && (name === "y" || name === "Y")) { this.bookRedo(); return true; }
+    if (ctrl) return false;
+    const n = NS.bookParts(this.pic).length, keys = () => this.say("Color keys: " + NS.COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + NS.colorName(ck[1])).join(", ") + ".", true);
+    const act = {
+      Down: () => this.movePart(1), Right: () => this.movePart(1), Up: () => this.movePart(-1), Left: () => this.movePart(-1), KP_Down: () => this.movePart(1), KP_Up: () => this.movePart(-1),
+      Home: () => this.goPart(0), End: () => this.goPart(n - 1), space: () => this.say(NS.partWords(this.pic, this.bookAt), true), Return: () => this.say(NS.partWords(this.pic, this.bookAt), true),
+      BackSpace: () => this.unpaint(), Delete: () => this.unpaint(), u: () => this.nextBlank(), U: () => this.nextBlank(), d: () => this.describeNow(), D: () => this.describeNow(), c: keys, C: keys,
+      Escape: () => this.back()
+    }[name];
+    if (act) { act(); return true; }
+    if (/^(KP_)?[1-9]$/.test(name)) { this.goPart(+name.slice(-1) - 1); return true; }
+    const col = name.length === 1 ? NS.colorForKey(name) : null;
+    if (col) { this.paintPart(col); return true; }
+    return false;
+  }
   size(dir) { this.T.size = NS.cycle(NS.SIZES, this.T.size, dir); this.syncPicks(); this.say(this.T.size + " size.", true); }
   // ---- done: the description, saving, wallpaper
   donePage(note) {
@@ -530,8 +611,8 @@ class Win {
     card.pack_start(this.label(d.summary, "big", true), false, false, 0);
     for (const l of d.lines) card.pack_start(this.label(l, "", true), false, false, 0);
     this.fx.play("done");
-    this.back = () => this.drawPage();
-    this.page("done", "Your picture: " + kept.title, [card, this.row([this.button("_Read it again", () => this.say(NS.describeText(pic), true)), this.button("_Keep drawing", () => this.drawPage()),
+    this.back = () => pic.book ? this.coloringPage() : this.drawPage();
+    this.page("done", "Your picture: " + kept.title, [card, this.row([this.button("_Read it again", () => this.say(NS.describeText(pic), true)), this.button(pic.book ? "_Keep coloring" : "_Keep drawing", () => pic.book ? this.coloringPage() : this.drawPage()),
       this.button(pic.signature ? "Change my sig_nature" : "Sig_n my drawing", () => this.signPage(() => this.donePage("")), "N"),
       this.button("Save as a _picture file", () => this.exportPng(pic)), this.button("Use as my _wallpaper", () => this.wallpaper(pic)), this.button("Use in my _screen saver", () => this.screensaver(pic)),
       this.button("_My drawings", () => this.galleryPage()), this.button("_Home", () => this.homePage())])], card.get_children()[0]);
@@ -560,7 +641,7 @@ class Win {
     const s = this.save(), widgets = []; let first = null;
     s.pictures.forEach((x, i) => {
       const line = NS.pictureLine(x);
-      const open = this.button(this.plain(line), () => { this.pic = NS.fixPicture(JSON.parse(JSON.stringify(x))); this.hist = new NS.History(); this.drawPage("Opened " + x.title + "."); }, "", "Open " + line); first = first || open;
+      const open = this.button(this.plain(line), () => { this.pic = NS.fixPicture(JSON.parse(JSON.stringify(x))); this.hist = new NS.History(); if (this.pic.book) { this.bookAt = 0; this.coloringPage("Opened " + x.title + "."); } else this.drawPage("Opened " + x.title + "."); }, "", "Open " + line); first = first || open;
       widgets.push(open, this.row([this.button("Describe", () => this.say(NS.describeText(x), true), "", "Describe " + x.title), this.button("Save as a picture file", () => this.exportPng(x), "", "Save " + x.title + " as a picture file"),
         this.button("Use as my wallpaper", () => this.wallpaper(x), "", "Use " + x.title + " as my wallpaper"), this.button("Use in my screen saver", () => this.screensaver(x), "", "Use " + x.title + " in my screen saver"),
         this.button("Delete", () => { if (!this.confirm("Delete " + x.title + "?")) return; s.pictures.splice(i, 1); this.persist(); this.fx.play("erase"); this.galleryPage(); this.say("Deleted " + x.title + ".", true); }, "", "Delete " + x.title)]));
@@ -600,12 +681,13 @@ class Win {
   onKey(ev) {
     const name = Gdk.keyval_name(ev.get_keyval()[1]) || "", st = this.settings, mods = ev.get_state()[1];
     const shift = !!(mods & Gdk.ModifierType.SHIFT_MASK), ctrl = !!(mods & Gdk.ModifierType.CONTROL_MASK), alt = !!(mods & Gdk.ModifierType.MOD1_MASK);
-    if (name === "F1") { if (this.pageId !== "help") { const was = this.pageId; this.helpPage(this.signedIn ? (was === "draw" ? () => this.drawPage() : () => this.homePage()) : () => this.signInPage()); } return true; }
+    if (name === "F1") { if (this.pageId !== "help") { const was = this.pageId; this.helpPage(this.signedIn ? (was === "draw" ? () => this.drawPage() : was === "coloring" ? () => this.coloringPage() : () => this.homePage()) : () => this.signInPage()); } return true; }
     if (name === "F2") { st.speech = !st.speech; this.persist(); if (!st.speech) this.speaker.stop(); this.speaker.say(st.speech ? "Voice on." : "Voice off.", true, st.rate); return true; }
     if (name === "F3") { st.sounds = !st.sounds; this.persist(); this.say(st.sounds ? "Sound effects on." : "Sound effects off.", true); return true; }
     const focus = this.win.get_focus();
     if (this.pageId === "color" && !ctrl && !alt && /^(KP_)?[1-9]$/.test(name)) { const b = this.colorBtns[+name.slice(-1) - 1]; if (b) b.clicked(); return true; }
     if (this.pageId === "draw" && focus === this.area && !alt) return this.canvasKey(name, ev, shift, ctrl);
+    if (this.pageId === "coloring" && focus === this.bookArea && !alt) return this.bookKey(name, ev, shift, ctrl);
     if (name === "Escape") {
       this.speaker.stop();
       if (this.pageId === "help") this.helpBack();
@@ -650,6 +732,22 @@ function selfTest(w) {
   w.undo(); w.redo();
   w.setMode("explore"); w.explore(50, 50, true);
   w.describeNow(); const d = w.status.get_text(); if (!/signed "Amy"/.test(d)) return fail("signature described: " + d); if (!/house/.test(d) || !/2 trees/.test(d) || !/a sun/.test(d)) return fail("describe: " + d);
+  // the coloring book
+  const drawn = w.pic;
+  w.bookListPage(); if (w.pageId !== "book") return fail("coloring book list");
+  w.pic = NS.newBookPicture("cat"); w.hist = new NS.History(); w.bookAt = 0; w.coloringPage();
+  if (w.win.get_focus() !== w.bookArea || w.status.get_text().indexOf("A Cat. A cat sitting") !== 0) return fail("coloring page: " + w.status.get_text());
+  key("o"); if (w.status.get_text() !== "The background is orange now.") return fail("O colors: " + w.status.get_text());
+  key("Down"); key("Down"); if (w.status.get_text().indexOf("Part 3 of 9: the body") !== 0) return fail("arrows: " + w.status.get_text());
+  key("B", true); if (NS.bookParts(w.pic)[2].fillColor !== "blue") return fail("Shift+B colors too");
+  key("u"); if (w.status.get_text().indexOf("Part 4 of 9: the left ear") !== 0) return fail("U: " + w.status.get_text());
+  key("BackSpace"); if (w.status.get_text() !== "The left ear is not colored yet.") return fail("nothing to take off: " + w.status.get_text());
+  key("d"); if (!/Your coloring page, A Cat\./.test(w.status.get_text()) || !/You colored 2 of 9 parts/.test(w.status.get_text())) return fail("describe the cat: " + w.status.get_text());
+  key("Control_L"); key("z"); w.bookUndo(); if (NS.bookParts(w.pic)[2].fill) return fail("undo coloring");
+  w.donePage(); if (w.pageId !== "done" || w.status.get_text().indexOf("Here is your picture. Your coloring page, A Cat") !== 0) return fail("coloring done: " + w.status.get_text());
+  w.back(); if (w.pageId !== "coloring") return fail("back to coloring");
+  key("Escape"); if (w.pageId !== "book") return fail("Escape to the book");
+  w.pic = drawn;
   w.donePage(); if (w.pageId !== "done") return fail("done page");
   const path = w.exportPng(w.pic); if (!path || !GLib.file_test(path, GLib.FileTest.EXISTS)) return fail("picture file");
   w.wallpaper(w.pic); if (w.status.get_text().indexOf("wallpaper") < 0) return fail("wallpaper: " + w.status.get_text());

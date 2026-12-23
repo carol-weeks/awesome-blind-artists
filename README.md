@@ -33,6 +33,18 @@ Then Drawing With Sona asks "Where do you want red?" and lists the choices:
 
 Use the up and down arrows, then Enter, or press the choice's number. Escape goes back without changing anything. A shape, or a closed shape you drew by hand, is colored in and keeps its outline. A line or words change color. Control+Z undoes it. With a touch screen or a mouse, the Color in button does the same.
 
+## Coloring book
+
+A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book and choose one of twelve original pictures: a house, a cat, a fish in the sea, a flower, a butterfly, a snowman, a sailboat, an apple tree, a rocket, a birthday cake, a rainbow and a teddy bear.
+
+- Each picture starts with a description, like "A little house with a pointed roof, a chimney, a door and two windows."
+- Each picture is made of named parts, like the sky, the roof and the door. The arrow keys go from part to part. Each part says where it is and its color, for example: Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet. A tone in your left or right ear tells you where the part is.
+- Press a letter to color the part you are on. No Shift is needed here: R red, O orange, Y yellow, G green, L light green, B blue, S light blue, P purple, I pink, N brown, A gray, K black, W white.
+- U goes to the next part that is not colored yet. The numbers 1 to 9 jump to a part. Space says the part again. Backspace takes the color off. Control+Z undoes.
+- C says the color keys. D describes your picture: what it shows, how many parts you colored, the colors you used, and the color of every part.
+- With a touch screen or a mouse: touch a part, then a color button.
+- When you press I'm done, you hear the whole description. Then you can sign it, save it as a picture file, or use it as your wallpaper. Coloring pages are kept in My drawings, and open again to keep coloring.
+
 ## Your signature
 
 Artists can sign every drawing.

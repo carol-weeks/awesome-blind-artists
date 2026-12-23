@@ -132,6 +132,7 @@ function outline(it) {
     case "heart": for (i = 0; i <= 48; i++) { a = i / 48 * 2 * Math.PI; var hx = 16 * Math.pow(Math.sin(a), 3), hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)); pts.push([x + hx / 17 * w, y + (hy + 2) / 17 * h]); } break;
     case "line": pts = [[x - w, y], [x + w, y]]; break;
     case "upline": pts = [[x, y - h], [x, y + h]]; break;
+    case "poly": pts = it.pts.concat([it.pts[0]]); break;
   }
   return pts;
 }
@@ -228,6 +229,7 @@ function sizeWords(it) {
   return area < 50 ? "tiny" : area < 300 ? "small" : area < 1500 ? "" : area < 4000 ? "big" : "very big";
 }
 function itemName(it, p) {
+  if (it.label) return it.label + (it.fill && it.fillColor ? ", colored " + colorName(it.fillColor) : ", not colored yet") + ", " + it.where;
   if (it.type === "text") { var tc = center(it); return "the words \"" + it.text + "\" in " + colorName(it.color) + " " + placeWords(tc[0], tc[1]); }
   var k = kindOf(it), words = [];
   var sz = sizeWords(it); if (sz) words.push(sz);
@@ -369,6 +371,7 @@ function joinWords(list) { return list.length < 2 ? list.join("") : list.slice(0
 // The description read to the person when they are done (and any time they ask).
 function describePicture(p) {
   p = fixPicture(p);
+  if (p.book) return describeBook(p);
   var n = p.items.length, out = [];
   if (!n) return { summary: "The page is empty. It is " + colorName(p.page) + ". Draw something, then ask again.", lines: [] };
   var f = findScenes(p), names = f.scenes.map(function (s) { return s.name; });
@@ -421,6 +424,7 @@ var HELP_TEXT = [
   "Draw It: type what you want, like \"a red house with a sun and two trees on green grass\", or \"a snowman and three stars at night\", then press Draw It. It knows houses, trees, flowers, people, dogs, cats, cars, snowmen, mountains, the sun and moon, clouds, stars, birds, kites, balloons, rainbows, hearts, balls, apples, boats, fish, butterflies, smiley faces, shapes, grass, sky, water and roads, with colors, sizes like big and small, numbers, and places like top left.",
   "Coloring: every color has its own key. Hold Shift and press it: Shift+R red, Shift+O orange, Shift+Y yellow, Shift+G green, Shift+L light green, Shift+B blue, Shift+S light blue, like the sky, Shift+P purple, Shift+I pink, Shift+N brown, Shift+A gray, Shift+K black, Shift+W white. Then you are asked where you want the color: the thing at the pen first, then the whole page, your pen, and every other thing in your picture. Up and down arrows go through the choices, Enter picks one, or press its number. A shape or a closed shape you drew is colored in and keeps its outline; a line or words change color. The Color in button does the same with a touch or a mouse.",
   "Your signature: N signs your drawing, or press Sign my drawing. Type your signature, choose a corner and a color, then press Sign it. You can also choose to sign every drawing for you when you press I'm done. Erasing and coloring never touch your signature, and the description says it is signed.",
+  "The coloring book: on the home page, press Coloring book and choose a picture, like a house, a cat or a rocket. Each picture is made of parts, like the roof, the door and the sun, and you hear a description of the picture first. The arrow keys go from part to part, and each part says where it is and its color. Then just press a letter to color that part: R red, O orange, Y yellow, G green, L light green, B blue, S light blue, P purple, I pink, N brown, A gray, K black, W white. U goes to the next part that is not colored yet. Space says the part again. Backspace takes the color off. C says the color keys. D describes your picture. Control+Z undoes. With a touch screen, touch a part, then a color button. Your coloring pages are kept in My drawings, and you can sign them too.",
   "Wallpaper and screen saver: when you are done, or in My drawings, Use as my wallpaper puts your picture on your desktop or phone, and Use in my screen saver adds it to your screen saver's pictures. In a web browser or on an iPhone, Save as a picture file, then choose it in your wallpaper settings.",
   "Your drawings are kept in My drawings, for each person."
 ].join("\n\n");
@@ -722,3 +726,216 @@ function paintOps(p) {
 }
 // Where the page goes in a picture of w by h pixels: the page is square and centered.
 function fitPage(w, h) { var s = Math.min(w, h) / PAGE; return { scale: s, x: (w - PAGE * s) / 2, y: (h - PAGE * s) / 2 }; }
+
+// ---- The coloring book -----------------------------------------------------------------------------
+// Original line pictures, each made of named parts. Each part: [name, where it is, kind, x, y, w, h]
+// for a shape, or [name, where it is, "poly", [[x, y], ...]] for any outline. Parts listed first lie
+// behind later ones. In the coloring book the letter keys color the part you are on (COLOR_KEYS).
+function arcBand(cx, cy, r1, r2) {
+  var pts = [], i, a;
+  for (i = 0; i <= 24; i++) { a = Math.PI + i / 24 * Math.PI; pts.push([cx + r2 * Math.cos(a), cy + r2 * Math.sin(a)]); }
+  for (i = 24; i >= 0; i--) { a = Math.PI + i / 24 * Math.PI; pts.push([cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)]); }
+  return pts.map(function (q) { return [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; });
+}
+var BOOK = [
+  { id: "house", title: "A House", about: "A little house with a pointed roof, a chimney, a door and two windows. It stands on the grass, with the sun in the sky.", parts: [
+    ["the sky", "behind everything at the top of the page", "rectangle", 50, 35, 100, 70],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 85, 100, 30],
+    ["the sun", "in the top right corner of the sky", "circle", 85, 15, 16, 16],
+    ["the chimney", "sticking up from the right side of the roof", "rectangle", 58, 33, 6, 12],
+    ["the roof", "a big triangle on top of the house", "triangle", 45, 36, 50, 20],
+    ["the walls", "the big square part of the house, in the middle", "rectangle", 45, 62, 40, 32],
+    ["the door", "in the middle of the walls, at the bottom", "rectangle", 45, 70, 10, 16],
+    ["the left window", "on the walls, left of the door", "square", 33, 56, 8, 8],
+    ["the right window", "on the walls, right of the door", "square", 57, 56, 8, 8]] },
+  { id: "cat", title: "A Cat", about: "A cat sitting down and looking at you, with two pointed ears, round eyes, a little nose and a long curly tail.", parts: [
+    ["the background", "the whole page behind the cat", "rectangle", 50, 50, 100, 100],
+    ["the tail", "curling up on the right side of the cat", "poly", [[68, 76], [80, 70], [88, 58], [88, 46], [83, 46], [83, 57], [77, 66], [66, 71]]],
+    ["the body", "the big oval at the bottom", "oval", 50, 70, 40, 30],
+    ["the left ear", "a pointed ear on the top left of the head", "poly", [[37, 33], [39, 16], [48, 27]]],
+    ["the right ear", "a pointed ear on the top right of the head", "poly", [[63, 33], [61, 16], [52, 27]]],
+    ["the head", "the circle on top of the body", "circle", 50, 39, 30, 28],
+    ["the left eye", "on the left side of the face", "circle", 44, 36, 5, 5],
+    ["the right eye", "on the right side of the face", "circle", 56, 36, 5, 5],
+    ["the nose", "a little triangle between the eyes, a bit lower", "poly", [[48, 42], [52, 42], [50, 45]]]] },
+  { id: "fish", title: "A Fish in the Sea", about: "A fish swimming to the left in the sea, with a tail, a fin on its back and one big eye. Bubbles float up, and seaweed grows from the sand.", parts: [
+    ["the water", "the whole sea behind everything", "rectangle", 50, 50, 100, 100],
+    ["the sand", "along the bottom of the page", "rectangle", 50, 93, 100, 14],
+    ["the seaweed", "growing up from the sand on the right", "poly", [[80, 88], [78, 76], [83, 66], [80, 56], [84, 56], [87, 66], [82, 76], [85, 88]]],
+    ["the tail", "a triangle on the right end of the fish", "poly", [[64, 50], [80, 38], [80, 62]]],
+    ["the top fin", "on the fish's back", "poly", [[36, 41], [46, 30], [54, 41]]],
+    ["the fish's body", "the big oval in the middle", "oval", 44, 50, 42, 24],
+    ["the eye", "near the front of the fish, on the left", "circle", 32, 47, 5, 5],
+    ["the big bubble", "above the fish's mouth", "circle", 18, 30, 7, 7],
+    ["the small bubble", "higher up, above the big bubble", "circle", 22, 18, 4, 4]] },
+  { id: "flower", title: "A Flower", about: "One big flower with six round petals around its middle. It has a tall stem with a leaf, growing in the grass.", parts: [
+    ["the sky", "behind the flower", "rectangle", 50, 40, 100, 80],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the stem", "the tall thin part going down to the grass", "rectangle", 50, 66, 4, 48],
+    ["the leaf", "on the right side of the stem", "poly", [[52, 70], [62, 60], [72, 62], [64, 70], [52, 74]]],
+    ["the top petal", "above the middle of the flower", "circle", 50, 20, 14, 14],
+    ["the top right petal", "up and to the right of the middle", "circle", 60, 26, 14, 14],
+    ["the bottom right petal", "down and to the right of the middle", "circle", 60, 38, 14, 14],
+    ["the bottom petal", "below the middle of the flower", "circle", 50, 44, 14, 14],
+    ["the bottom left petal", "down and to the left of the middle", "circle", 40, 38, 14, 14],
+    ["the top left petal", "up and to the left of the middle", "circle", 40, 26, 14, 14],
+    ["the middle of the flower", "the round center with the petals around it", "circle", 50, 32, 12, 12]] },
+  { id: "butterfly", title: "A Butterfly", about: "A butterfly with its four wings open, two big ones on top and two smaller ones below, a long body, a round head and two feelers.", parts: [
+    ["the background", "the whole page behind the butterfly", "rectangle", 50, 50, 100, 100],
+    ["the top left wing", "the big wing on the upper left", "oval", 34, 38, 30, 24],
+    ["the top right wing", "the big wing on the upper right", "oval", 66, 38, 30, 24],
+    ["the bottom left wing", "the smaller wing on the lower left", "oval", 38, 62, 22, 18],
+    ["the bottom right wing", "the smaller wing on the lower right", "oval", 62, 62, 22, 18],
+    ["the spot on the top left wing", "in the middle of the top left wing", "circle", 32, 38, 8, 8],
+    ["the spot on the top right wing", "in the middle of the top right wing", "circle", 68, 38, 8, 8],
+    ["the body", "the long thin part down the middle", "oval", 50, 52, 7, 42],
+    ["the head", "the circle on top of the body", "circle", 50, 28, 9, 9],
+    ["the left feeler", "going up and left from the head", "poly", [[48, 25], [40, 12], [42, 11], [49, 24]]],
+    ["the right feeler", "going up and right from the head", "poly", [[52, 25], [60, 12], [58, 11], [51, 24]]]] },
+  { id: "snowman", title: "A Snowman", about: "A snowman made of three snowballs, with a tall hat, two eyes, a pointed carrot nose and two buttons, standing in the snow.", parts: [
+    ["the sky", "behind the snowman", "rectangle", 50, 40, 100, 80],
+    ["the snowy ground", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the bottom snowball", "the biggest ball, at the bottom", "circle", 50, 72, 34, 34],
+    ["the middle snowball", "on top of the bottom snowball", "circle", 50, 48, 26, 26],
+    ["the head", "the smallest ball, on top", "circle", 50, 28, 18, 18],
+    ["the hat's brim", "the flat part of the hat, on the head", "rectangle", 50, 19, 24, 3],
+    ["the top of the hat", "the tall part of the hat", "rectangle", 50, 11, 13, 13],
+    ["the left eye", "on the left of the face", "circle", 46, 26, 3, 3],
+    ["the right eye", "on the right of the face", "circle", 54, 26, 3, 3],
+    ["the carrot nose", "pointing to the right from the middle of the face", "poly", [[50, 29], [61, 31], [50, 32]]],
+    ["the top button", "on the middle snowball, near the top", "circle", 50, 44, 4, 4],
+    ["the bottom button", "on the middle snowball, lower down", "circle", 50, 53, 4, 4]] },
+  { id: "sailboat", title: "A Sailboat", about: "A sailboat on the sea with two sails on a tall mast and a little flag on top. The sun and a cloud are in the sky.", parts: [
+    ["the sky", "behind everything at the top", "rectangle", 50, 32, 100, 64],
+    ["the sea", "the water across the bottom of the page", "rectangle", 50, 82, 100, 36],
+    ["the sun", "in the top left corner", "circle", 15, 15, 14, 14],
+    ["the cloud", "in the top right of the sky", "oval", 78, 16, 22, 9],
+    ["the mast", "the tall pole in the middle of the boat", "rectangle", 50, 42, 2, 48],
+    ["the flag", "at the very top of the mast", "poly", [[51, 12], [60, 15], [51, 18]]],
+    ["the big sail", "the triangle on the right of the mast", "poly", [[52, 22], [52, 62], [74, 62]]],
+    ["the small sail", "the triangle on the left of the mast", "poly", [[48, 28], [48, 62], [32, 62]]],
+    ["the boat", "the bottom of the boat, floating on the sea", "poly", [[24, 66], [76, 66], [66, 78], [34, 78]]]] },
+  { id: "appletree", title: "An Apple Tree", about: "A big round tree with five apples, a strong trunk, standing on the grass under the sky.", parts: [
+    ["the sky", "behind the tree", "rectangle", 50, 40, 100, 80],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the trunk", "the tall part going down to the grass", "rectangle", 50, 72, 12, 32],
+    ["the treetop", "the big round leafy part on top of the trunk", "circle", 50, 38, 54, 50],
+    ["the top apple", "near the top of the tree", "circle", 50, 22, 7, 7],
+    ["the left apple", "on the left of the tree", "circle", 34, 36, 7, 7],
+    ["the right apple", "on the right of the tree", "circle", 66, 36, 7, 7],
+    ["the low left apple", "low on the left of the tree", "circle", 40, 52, 7, 7],
+    ["the low right apple", "low on the right of the tree", "circle", 60, 52, 7, 7]] },
+  { id: "rocket", title: "A Rocket", about: "A rocket flying up into space, with a pointed top, a round window, two fins and a flame at the bottom. There are stars and a planet around it.", parts: [
+    ["space", "the whole sky behind the rocket", "rectangle", 50, 50, 100, 100],
+    ["the planet", "in the bottom right corner", "circle", 84, 82, 22, 22],
+    ["the big star", "in the top left corner", "star", 15, 15, 10, 10],
+    ["the small star", "on the right, near the top", "star", 82, 22, 7, 7],
+    ["the low star", "on the left, lower down", "star", 20, 64, 7, 7],
+    ["the flame", "coming out of the bottom of the rocket", "poly", [[44, 74], [56, 74], [50, 92]]],
+    ["the left fin", "on the bottom left of the rocket", "poly", [[41, 60], [30, 78], [41, 74]]],
+    ["the right fin", "on the bottom right of the rocket", "poly", [[59, 60], [70, 78], [59, 74]]],
+    ["the rocket's body", "the long middle part of the rocket", "rectangle", 50, 52, 18, 44],
+    ["the nose cone", "the pointed top of the rocket", "triangle", 50, 22, 18, 16],
+    ["the window", "the round window on the rocket's body", "circle", 50, 44, 10, 10]] },
+  { id: "cake", title: "A Birthday Cake", about: "A birthday cake with two layers on a plate, three candles with little flames, and a heart on the front. It sits on a table.", parts: [
+    ["the wall", "the background behind the cake", "rectangle", 50, 40, 100, 80],
+    ["the table", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the plate", "the flat oval under the cake", "oval", 50, 80, 72, 8],
+    ["the bottom layer", "the big part of the cake", "rectangle", 50, 68, 56, 20],
+    ["the top layer", "the smaller part on top", "rectangle", 50, 50, 40, 16],
+    ["the heart", "on the front of the bottom layer", "heart", 50, 68, 10, 10],
+    ["the left candle", "on the left of the top layer", "rectangle", 40, 36, 4, 12],
+    ["the middle candle", "in the middle of the top layer", "rectangle", 50, 36, 4, 12],
+    ["the right candle", "on the right of the top layer", "rectangle", 60, 36, 4, 12],
+    ["the left flame", "on top of the left candle", "oval", 40, 27, 4, 6],
+    ["the middle flame", "on top of the middle candle", "oval", 50, 27, 4, 6],
+    ["the right flame", "on top of the right candle", "oval", 60, 27, 4, 6]] },
+  { id: "rainbow", title: "A Rainbow", about: "A big rainbow with five stripes curving across the sky, a cloud at each end, the sun above, and green hills below.", parts: [
+    ["the sky", "behind everything", "rectangle", 50, 40, 100, 80],
+    ["the hills", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the sun", "in the top right corner", "circle", 86, 12, 14, 14],
+    ["the outside stripe", "the biggest curve of the rainbow, on the outside", "poly", arcBand(50, 74, 36, 42)],
+    ["the second stripe", "just inside the outside stripe", "poly", arcBand(50, 74, 30, 36)],
+    ["the middle stripe", "in the middle of the rainbow", "poly", arcBand(50, 74, 24, 30)],
+    ["the fourth stripe", "just inside the middle stripe", "poly", arcBand(50, 74, 18, 24)],
+    ["the inside stripe", "the smallest curve, on the inside", "poly", arcBand(50, 74, 12, 18)],
+    ["the left cloud", "at the left end of the rainbow", "oval", 14, 74, 22, 10],
+    ["the right cloud", "at the right end of the rainbow", "oval", 86, 74, 22, 10]] },
+  { id: "bear", title: "A Teddy Bear", about: "A teddy bear sitting down, with round ears, a round face with a muzzle and nose, two arms, two legs and a round tummy.", parts: [
+    ["the background", "the whole page behind the bear", "rectangle", 50, 50, 100, 100],
+    ["the left ear", "on the top left of the head", "circle", 37, 16, 12, 12],
+    ["the right ear", "on the top right of the head", "circle", 63, 16, 12, 12],
+    ["the left leg", "at the bottom left", "oval", 36, 84, 18, 14],
+    ["the right leg", "at the bottom right", "oval", 64, 84, 18, 14],
+    ["the left arm", "on the left side of the body", "oval", 28, 58, 12, 22],
+    ["the right arm", "on the right side of the body", "oval", 72, 58, 12, 22],
+    ["the body", "the big oval in the middle", "oval", 50, 64, 36, 38],
+    ["the tummy", "the round patch on the front of the body", "circle", 50, 66, 18, 18],
+    ["the head", "the big circle on top", "circle", 50, 30, 32, 28],
+    ["the muzzle", "the oval at the bottom of the face", "oval", 50, 36, 14, 10],
+    ["the nose", "on top of the muzzle", "oval", 50, 33, 5, 3],
+    ["the left eye", "on the left of the face", "circle", 44, 26, 4, 4],
+    ["the right eye", "on the right of the face", "circle", 56, 26, 4, 4]] }
+];
+function bookPage(id) { for (var i = 0; i < BOOK.length; i++) if (BOOK[i].id === id) return BOOK[i]; return null; }
+// A new coloring page: every part is a black outline, not colored yet.
+function newBookPicture(id) {
+  var bp = bookPage(id) || BOOK[0], p = newPicture(bp.title);
+  p.book = bp.id;
+  bp.parts.forEach(function (sp) {
+    var it;
+    if (sp[2] === "poly") {
+      var pts = sp[3].map(function (q) { return [q[0], q[1]]; }), xs = pts.map(function (q) { return q[0]; }), ys = pts.map(function (q) { return q[1]; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      it = { id: p.next++, type: "shape", kind: "poly", pts: pts, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, color: "black", fill: false, width: 0.7 };
+      p.items.push(it);
+    } else it = addBox(p, sp[2], sp[3], sp[4], sp[5], sp[6], "black", false, 0.7);
+    it.label = sp[0]; it.where = sp[1];
+  });
+  return p;
+}
+function bookParts(p) { return p.items.filter(function (it) { return it.label; }); }
+function partColorWords(it) { return it.fill && it.fillColor ? colorName(it.fillColor) : "not colored yet"; }
+// What a part is, where, and its color: "Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet."
+function partWords(p, i) {
+  var parts = bookParts(p), it = parts[i]; if (!it) return "";
+  return "Part " + (i + 1) + " of " + parts.length + ": " + it.label + ", " + it.where + ". " + cap(partColorWords(it)) + ".";
+}
+// The part under a spot: the top-most part whose outline holds it.
+function partAt(p, x, y) {
+  var parts = bookParts(p);
+  for (var k = parts.length - 1; k >= 0; k--) if (inside(outline(parts[k]), x, y)) return k;
+  return -1;
+}
+function nextUncolored(p, from) {
+  var parts = bookParts(p);
+  for (var d = 1; d <= parts.length; d++) { var k = (from + d) % parts.length; if (!parts[k].fill) return k; }
+  return -1;
+}
+function colorPart(p, i, color) {
+  var it = bookParts(p)[i]; if (!it) return "";
+  it.fill = true; it.fillColor = color; p.changed = Date.now();
+  var left = bookParts(p).filter(function (x) { return !x.fill; }).length;
+  return cap(it.label) + " is " + colorName(color) + " now." + (left ? "" : " Every part is colored. Press D to hear your picture, or I'm done.");
+}
+function uncolorPart(p, i) {
+  var it = bookParts(p)[i]; if (!it) return "";
+  if (!it.fill) return cap(it.label) + " is not colored yet.";
+  it.fill = false; delete it.fillColor; p.changed = Date.now();
+  return "The color is off " + it.label + ".";
+}
+// The description of a coloring page, said when you press D or I'm done.
+function describeBook(p) {
+  var bp = bookPage(p.book), parts = bookParts(p), done = parts.filter(function (it) { return it.fill; });
+  var out = ["Your coloring page, " + (p.title || (bp ? bp.title : "")) + ". " + (bp ? bp.about : "")];
+  if (!done.length) out.push("Nothing is colored yet. There are " + parts.length + " parts to color.");
+  else if (done.length === parts.length) out.push("You colored all " + parts.length + " parts.");
+  else out.push("You colored " + done.length + " of " + parts.length + " parts.");
+  // the colors, most used first
+  var count = {}; done.forEach(function (it) { var c = colorName(it.fillColor); count[c] = (count[c] || 0) + 1; });
+  var cols = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; });
+  if (cols.length) out.push("Colors: " + joinWords(cols) + ".");
+  if (p.signature) out.push(signatureWords(p));
+  var lines = parts.map(function (it) { return cap(it.label) + ", " + it.where + ": " + partColorWords(it) + "."; });
+  return { summary: out.join(" "), lines: lines };
+}

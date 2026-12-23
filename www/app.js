@@ -121,11 +121,12 @@ function homePage(greet) {
   const s = save();
   const go = btn("Draw a new picture", () => { pic = newPicture(); hist = new History(); drawPage(); }, "Start with an empty page");
   go.className = "main";
-  const cont = pic && pic.items.length ? btn("Keep drawing" + (pic.title ? ": " + pic.title : ""), () => drawPage()) : null;
+  const cont = pic && pic.items.length ? btn("Keep " + (pic.book ? "coloring" : "drawing") + (pic.title ? ": " + pic.title : ""), () => pic.book ? coloringPage() : drawPage()) : null;
+  const book = btn("Coloring book", bookListPage, "Pictures to color with the letter keys, with descriptions");
   page("home", (user ? user + "'s " : "") + NAME, [p_("Draw with the keyboard or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
-    go, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"),
+    go, book, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"),
     btn("Settings", settingsPage), btn("Help", () => helpPage(() => homePage())), btn(user ? "Sign out" : "Sign in", () => signInPage())], cont || go, () => signInPage());
-  say((greet ? greet + " " : "") + "Choose Draw a new picture" + (cont ? ", Keep drawing" : "") + ", or My drawings.", true);
+  say((greet ? greet + " " : "") + "Choose Draw a new picture, Coloring book" + (cont ? ", Keep " + (pic.book ? "coloring" : "drawing") : "") + ", or My drawings.", true);
 }
 
 // ---- The drawing page ---------------------------------------------------------------------------------------
@@ -375,6 +376,82 @@ function signPage(after) {
     row([btn("Sign it", go, "Enter"), sig ? btn("Take my signature off", () => { keep(); const m = signPicture(pic, "", "", ""); if (user) savePic(false); play("erase"); after(); say(m, true); }) : null, btn("Back", after, "Escape")])], ni, after);
   say("Sign your drawing. Your signature: " + (ni.value || "empty") + ". Type to change it, then press Enter.", true);
 }
+// ---- the coloring book: the arrow keys go from part to part, a letter colors the part
+const B = { part: 0 };
+function bookListPage() {
+  const kids = BOOK.map(bp => btn(bp.title, () => { pic = newBookPicture(bp.id); hist = new History(); B.part = 0; coloringPage(); }, bp.about));
+  page("book", "Coloring book", [p_("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."),
+    el("div", { cls: "choices" }, kids), btn("Back", () => homePage(), "Escape")], kids[0], () => homePage());
+  say("Coloring book. " + BOOK.length + " pictures. " + BOOK.map(b => b.title).join(", ") + ".", true);
+}
+function bookPart() { return bookParts(pic)[B.part]; }
+function coloringPage(note) {
+  const bp = bookPage(pic.book), parts = bookParts(pic);
+  if (B.part >= parts.length) B.part = 0;
+  const cv = el("canvas", { id: "book", width: String(canvasPx), height: String(canvasPx), tabindex: "0", role: "application",
+    "aria-label": "Coloring page, " + pic.title + ". Up and down arrows go from part to part. A letter colors the part, like R for red or B for blue. D describes the picture. F1 for all keys.", "aria-describedby": "where" });
+  const colors = el("div", { cls: "row", role: "group", "aria-label": "Colors" }, COLOR_KEYS.map(ck => {
+    const b = btn(colorOf(ck[1])[1] + " (" + ck[0].toUpperCase() + ")", () => { paintPart(ck[1]); });
+    b.style.borderLeft = "14px solid " + colorHex(ck[1]); return b; }));
+  const moves = row([btn("Previous part", () => movePart(-1), "Up arrow"), btn("Next part", () => movePart(1), "Down arrow"), btn("Next part not colored", nextBlank, "U"),
+    btn("Say this part again", () => say(partWords(pic, B.part), true), "Space"), btn("Take the color off", unpaint, "Backspace"), btn("Describe my picture", () => say(describeText(pic), true), "D"),
+    btn("Undo", bookUndo, "Control+Z"), btn("Redo", bookRedo, "Control+Y")]);
+  const done = btn("I'm done", donePage, "Hear your picture, then save it"); done.className = "main";
+  page("coloring", pic.title, [el("p", { id: "where", cls: "big", "aria-live": "off" }), cv, h2("Colors"), colors, moves,
+    row([done, btn("Sign my drawing", () => signPage(() => coloringPage("Back to coloring."))), btn("Save", () => savePic(true)), btn("Back to the coloring book", () => { if (user) savePic(false); bookListPage(); }, "Escape")])], cv, () => { if (user) savePic(false); bookListPage(); });
+  cv.addEventListener("keydown", bookKey);
+  cv.addEventListener("pointerdown", e => {
+    e.preventDefault(); cv.focus(); audioCtx();
+    const r = cv.getBoundingClientRect(), k = partAt(pic, (e.clientX - r.left) / r.width * PAGE, (e.clientY - r.top) / r.height * PAGE);
+    if (k < 0) { play("bump"); return; }
+    B.part = k; partSound(); repaintBook(); say(partWords(pic, k), true);
+  });
+  repaintBook();
+  if (note) { say(note + " " + partWords(pic, B.part), true); return; }
+  say(pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. Press C to hear all the color keys. " + partWords(pic, B.part), true);
+}
+function repaintBook() {
+  const cv = $("book"); if (!cv) return;
+  const c = cv.getContext("2d"); paintTo(c, pic, canvasPx, canvasPx);
+  const it = bookPart();
+  if (it) {   // the part you are on: a thick dashed outline
+    const s = canvasPx / PAGE, pts = outline(it);
+    c.save(); c.lineWidth = 7; c.setLineDash([18, 10]); c.strokeStyle = "#c2185b"; c.beginPath();
+    pts.forEach((q, i) => i ? c.lineTo(q[0] * s, q[1] * s) : c.moveTo(q[0] * s, q[1] * s)); c.closePath(); c.stroke();
+    c.strokeStyle = "#ffffff"; c.lineDashOffset = 14; c.lineWidth = 3; c.stroke(); c.restore();
+  }
+  const w = $("where"); if (w && it) w.textContent = partWords(pic, B.part);
+}
+function partSound() { const it = bookPart(); if (it && S.tones) play(SK.posSound(it.x, it.y), 0.7); }
+function movePart(d) {
+  const n = bookParts(pic).length; B.part = (B.part + d + n) % n;
+  partSound(); repaintBook(); say(partWords(pic, B.part), true);
+}
+function goPart(k) { const n = bookParts(pic).length; if (k < 0 || k >= n) { play("wrong"); return; } B.part = k; partSound(); repaintBook(); say(partWords(pic, k), true); }
+function nextBlank() { const k = nextUncolored(pic, B.part); if (k < 0) { play("done"); say("Every part is colored. Press D to hear your picture.", true); return; } goPart(k); }
+function paintPart(color) { keep(); const msg = colorPart(pic, B.part, color); play("color"); repaintBook(); if (user) savePic(false); say(msg, true); }
+function unpaint() { const it = bookPart(); if (!it || !it.fill) { play("wrong"); say(cap(it ? it.label : "this part") + " is not colored yet.", true); return; } keep(); const msg = uncolorPart(pic, B.part); play("erase"); repaintBook(); say(msg, true); }
+function bookUndo() { const u = hist.undo(pic); if (!u) { play("wrong"); say("Nothing to undo.", true); return; } pic = u; play("undo"); repaintBook(); say("Undone. " + partWords(pic, B.part), true); }
+function bookRedo() { const r = hist.redo(pic); if (!r) { play("wrong"); say("Nothing to redo.", true); return; } pic = r; play("redo"); repaintBook(); say("Redone. " + partWords(pic, B.part), true); }
+function bookKey(e) {
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) bookRedo(); else bookUndo(); return; }
+  if (ctrl && (k === "y" || k === "Y")) { e.preventDefault(); bookRedo(); return; }
+  if (ctrl || e.altKey) return;
+  const n = bookParts(pic).length;
+  const act = {
+    ArrowDown: () => movePart(1), ArrowRight: () => movePart(1), ArrowUp: () => movePart(-1), ArrowLeft: () => movePart(-1),
+    Home: () => goPart(0), End: () => goPart(n - 1), " ": () => say(partWords(pic, B.part), true), Enter: () => say(partWords(pic, B.part), true),
+    Backspace: unpaint, Delete: unpaint, u: nextBlank, U: nextBlank, d: () => say(describeText(pic), true), D: () => say(describeText(pic), true),
+    c: () => say("Color keys: " + COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + colorName(ck[1])).join(", ") + ".", true),
+    C: () => say("Color keys: " + COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + colorName(ck[1])).join(", ") + ".", true),
+    Escape: () => { if (user) savePic(false); bookListPage(); }
+  }[k];
+  if (act) { e.preventDefault(); e.stopPropagation(); act(); return; }
+  if (/^[1-9]$/.test(k)) { e.preventDefault(); goPart(+k - 1); return; }
+  const col = k.length === 1 ? colorForKey(k) : null;
+  if (col) { e.preventDefault(); paintPart(col); }
+}
 function sync() {
   const set = (id, v) => { const x = $(id); if (x) { if (x.type === "checkbox") x.checked = v; else x.value = v; } };
   set("color", T.color); set("shape", T.shape); set("size", T.size); set("thick", T.width); set("fill", T.fill); set("pagecolor", pic.page);
@@ -391,12 +468,12 @@ function donePage(note) {
   const kept = savePic(false);
   play("done");
   page("done", "Your picture: " + kept.title, [el("section", { cls: "card", "aria-label": "What your picture shows" }, [p_(d.summary, "big"), el("ul", {}, d.lines.map(l => el("li", { text: l })))]),
-    row([btn("Read it again", () => say(describeText(pic), true)), btn("Keep drawing", () => drawPage()),
+    row([btn("Read it again", () => say(describeText(pic), true)), btn(pic.book ? "Keep coloring" : "Keep drawing", () => pic.book ? coloringPage() : drawPage()),
       btn(pic.signature ? "Change my signature" : "Sign my drawing", () => signPage(() => donePage("")), "N"), btn("Save as a picture file", () => exportPng(pic)),
       native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(pic)) : null,
       native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(pic)) : null,
       btn("My drawings", galleryPage), btn("Home", () => homePage())]),
-    native && native.setWallpaper ? null : p_("To use it as wallpaper on an iPhone or a computer: press Save as a picture file, then choose the picture in your phone's or computer's wallpaper settings.")], null, () => drawPage());
+    native && native.setWallpaper ? null : p_("To use it as wallpaper on an iPhone or a computer: press Save as a picture file, then choose the picture in your phone's or computer's wallpaper settings.")], null, () => pic.book ? coloringPage() : drawPage());
   if (note !== undefined) { say(note || "Your picture.", true); return; }
   say("Here is your picture. " + describeText(pic) + (user ? " It is saved in My drawings." : "") + (pic.signature ? "" : " It is not signed yet. Press Sign my drawing to add your signature."), true);
 }
@@ -416,7 +493,7 @@ function screensaver(p) { const [w, h] = screenSize(); const msg = native.setScr
 function galleryPage() {
   const s = save();
   const items = s.pictures.map((x, i) => {
-    const open = btn(pictureLine(x), () => { pic = fixPicture(JSON.parse(JSON.stringify(x))); hist = new History(); drawPage("Opened " + x.title + "."); });
+    const open = btn(pictureLine(x), () => { pic = fixPicture(JSON.parse(JSON.stringify(x))); hist = new History(); if (pic.book) { B.part = 0; coloringPage("Opened " + x.title + "."); } else drawPage("Opened " + x.title + "."); });
     return el("div", { cls: "mark" }, [open, row([btn("Describe", () => say(describeText(x), true)), btn("Save as a picture file", () => exportPng(x)),
       native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(x)) : null, native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(x)) : null,
       btn("Delete", () => { if (!confirm("Delete " + x.title + "?")) return; s.pictures.splice(i, 1); persist(); play("erase"); galleryPage(); say("Deleted " + x.title + ".", true); })])]);
@@ -440,7 +517,7 @@ function helpPage(back) {
 
 // ---- Keys everywhere -------------------------------------------------------------------------------------------------
 document.addEventListener("keydown", e => {
-  if (e.key === "F1") { e.preventDefault(); const was = pageId; helpPage(() => was === "draw" ? drawPage() : homePage()); return; }
+  if (e.key === "F1") { e.preventDefault(); const was = pageId; helpPage(() => was === "draw" ? drawPage() : was === "coloring" ? coloringPage() : homePage()); return; }
   if (e.target && e.target.id === "page") return;          // the drawing page handles its own keys
   const typing = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if (e.key === "Escape" && backFn && !typing) { e.preventDefault(); backFn(); }

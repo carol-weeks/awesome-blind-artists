@@ -4,7 +4,7 @@
 const { GLib } = imports.gi;
 const HERE = GLib.path_get_dirname(imports.system.programPath || imports.system.programInvocationName);
 const read = p => new TextDecoder().decode(GLib.file_get_contents(GLib.build_filenamev([HERE, p]))[1]);
-const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS})");
+const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, describeBook})");
 let n = 0, bad = 0;
 function ok(c, msg) { n++; if (!c) { bad++; print("FAILED: " + msg); } }
 const P = NS.newPicture;
@@ -105,6 +105,38 @@ NS.signPicture(p, "Amy", "nowhere", "black"); ok(p.signature.corner === "bottomr
 p.page = "black"; ok(NS.paintOps(p).pop().color === NS.colorHex("white"), "black signature on a black page shows in white");
 ok(/off the picture/.test(NS.signPicture(p, "", "bottomright", "black")) && p.signature === null && !/signed/.test(NS.describeText(p)), "take it off");
 ok(NS.fixPicture({ items: [], signature: { text: "" } }).signature === null && NS.fixPicture({ items: [] }).signature === null, "old pictures have no signature");
+// the coloring book
+ok(NS.BOOK.length >= 12 && new Set(NS.BOOK.map(b => b.id)).size === NS.BOOK.length, "coloring book pages: " + NS.BOOK.length);
+for (const bp of NS.BOOK) {
+  const bk = NS.newBookPicture(bp.id), parts = NS.bookParts(bk);
+  ok(bk.book === bp.id && bk.title === bp.title && parts.length === bp.parts.length && parts.length >= 8, bp.id + " has its parts");
+  ok(new Set(parts.map(x => x.label)).size === parts.length, bp.id + ": part names are all different");
+  ok(bp.about.length > 40 && parts.every(x => x.where && x.where.length > 5), bp.id + " has descriptions");
+  ok(parts.every(x => NS.outline(x).every(q => q[0] >= -0.5 && q[0] <= 100.5 && q[1] >= -0.5 && q[1] <= 100.5)), bp.id + ": on the page");
+  // every part can be touched somewhere: a spot inside it that no later part covers
+  parts.forEach((x, k) => {
+    let hit = false;
+    for (let gx = 0; gx <= 100 && !hit; gx += 0.5) for (let gy = 0; gy <= 100 && !hit; gy += 0.5) if (NS.partAt(bk, gx, gy) === k) hit = true;
+    ok(hit, bp.id + ": " + x.label + " can be touched");
+  });
+  ok(NS.paintOps(bk).length === parts.length && NS.paintOps(bk).every(o => !o.fill), bp.id + " starts as outlines");
+}
+let bk = NS.newBookPicture("house");
+ok(NS.partWords(bk, 4) === "Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet.", NS.partWords(bk, 4));
+ok(NS.bookParts(bk)[NS.partAt(bk, 45, 40)].label === "the roof" && NS.bookParts(bk)[NS.partAt(bk, 45, 72)].label === "the door" && NS.bookParts(bk)[NS.partAt(bk, 10, 10)].label === "the sky", "touching finds the part");
+ok(NS.colorPart(bk, 4, "red") === "The roof is red now." && /Part 5 of 9: the roof.*Red\./.test(NS.partWords(bk, 4)), NS.partWords(bk, 4));
+ok(NS.paintOps(bk)[4].fill && NS.paintOps(bk)[4].color === NS.colorHex("red") && NS.paintOps(bk)[4].edge === NS.colorHex("black"), "roof painted red with a black outline");
+ok(NS.nextUncolored(bk, 3) === 5 && NS.nextUncolored(bk, 0) === 1, "next part not colored yet");
+let bd = NS.describeText(bk);
+ok(/^Your coloring page, A House\. A little house/.test(bd) && /You colored 1 of 9 parts\./.test(bd) && /Colors: red\./.test(bd) && /The roof, a big triangle on top of the house: red\./.test(bd) && /The door, .*: not colored yet\./.test(bd), bd);
+ok(/^The color is off the roof/.test(NS.uncolorPart(bk, 4)) && !NS.bookParts(bk)[4].fill, "color off");
+NS.bookParts(bk).forEach((x, i) => NS.colorPart(bk, i, i % 2 ? "blue" : "green"));
+ok(/You colored all 9 parts\. Colors: green and blue\./.test(NS.describeText(bk)), NS.describeText(bk).slice(0, 220));
+ok(/Every part is colored/.test(NS.colorPart(bk, 0, "lightblue")) && NS.nextUncolored(bk, 0) === -1, "all colored");
+ok(/the roof, colored green, a big triangle/.test(NS.hereWords(bk, 45, 40)), NS.hereWords(bk, 45, 40));
+NS.signPicture(bk, "Amy", "bottomright", "black"); ok(/signed "Amy"/.test(NS.describeText(bk)), "signed coloring page");
+const svb = NS.fixSave({}); NS.storePicture(svb, bk); const back = NS.fixPicture(JSON.parse(JSON.stringify(svb.pictures[0])));
+ok(back.book === "house" && NS.bookParts(back).length === 9 && /Your coloring page/.test(NS.describeText(back)), "a coloring page is kept and opens again");
 // saved drawings
 const sv = NS.fixSave({}); p = P(); NS.addShape(p, "heart", 50, 50, "big", "red", true, "thin");
 const kept = NS.storePicture(sv, p); ok(sv.pictures.length === 1 && kept.title === "Drawing 1", "stored");
