@@ -1,0 +1,697 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Drawing With Sona: the page, the pen, shapes, colors, what is where, and the words
+// that describe a picture. Shared by the Linux app (GJS) and the phone, Windows and web app.
+// Copyright (C) 2026 Carol and Josh (jhdrummer3).
+"use strict";
+var VERSION = "1.0.0";
+var SK = SonaSoundKit();
+var PAGE = 100;            // the page is 100 by 100; 0,0 is the top left corner
+var STEP = 2, BIG_STEP = 10;
+
+var COLORS = [
+  ["black", "Black", "#111111"], ["red", "Red", "#d0202a"], ["orange", "Orange", "#f07c16"], ["yellow", "Yellow", "#f5cc0f"],
+  ["green", "Green", "#2a9d3a"], ["lightgreen", "Light green", "#8bd14f"], ["blue", "Blue", "#1f5fd1"], ["lightblue", "Light blue", "#7cc4f5"],
+  ["purple", "Purple", "#7a3cc4"], ["pink", "Pink", "#f27ab8"], ["brown", "Brown", "#8a5a2b"], ["gray", "Gray", "#8a8f98"],
+  ["white", "White", "#ffffff"]
+];
+var SHAPES = [
+  ["circle", "Circle"], ["oval", "Oval"], ["square", "Square"], ["rectangle", "Rectangle"], ["triangle", "Triangle"],
+  ["star", "Star"], ["heart", "Heart"], ["diamond", "Diamond"], ["line", "Line across"], ["upline", "Line up and down"]
+];
+var SIZES = [["small", "Small", 10], ["medium", "Medium", 20], ["big", "Big", 34], ["huge", "Huge", 60]];
+var WIDTHS = [["thin", "Thin", 0.8], ["medium", "Medium", 1.6], ["thick", "Thick", 3.2]];
+var PAGE_COLORS = ["white", "lightblue", "yellow", "pink", "lightgreen", "black"];
+// Coloring: hold Shift and press a color's key. Then you are asked where the color goes.
+var COLOR_KEYS = [["r", "red"], ["o", "orange"], ["y", "yellow"], ["g", "green"], ["l", "lightgreen"], ["b", "blue"], ["s", "lightblue"],
+  ["p", "purple"], ["i", "pink"], ["n", "brown"], ["a", "gray"], ["k", "black"], ["w", "white"]];
+function colorForKey(ch) { ch = String(ch || "").toLowerCase(); for (var i = 0; i < COLOR_KEYS.length; i++) if (COLOR_KEYS[i][0] === ch) return COLOR_KEYS[i][1]; return null; }
+function keyForColor(id) { for (var i = 0; i < COLOR_KEYS.length; i++) if (COLOR_KEYS[i][1] === id) return COLOR_KEYS[i][0].toUpperCase(); return ""; }
+function colorKeyWords() { return COLOR_KEYS.map(function (c) { return "Shift+" + c[0].toUpperCase() + " " + colorName(c[1]); }).join(", "); }
+
+function colorOf(id) { for (var i = 0; i < COLORS.length; i++) if (COLORS[i][0] === id) return COLORS[i]; return COLORS[0]; }
+function colorName(id) { return colorOf(id)[1].toLowerCase(); }
+function colorHex(id) { return colorOf(id)[2]; }
+function shapeName(id) { for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === id) return SHAPES[i][1].toLowerCase(); return id; }
+function sizeOf(id) { for (var i = 0; i < SIZES.length; i++) if (SIZES[i][0] === id) return SIZES[i][2]; return 20; }
+function widthOf(id) { for (var i = 0; i < WIDTHS.length; i++) if (WIDTHS[i][0] === id) return WIDTHS[i][2]; return 1.6; }
+function cycle(list, id, dir) { var i = 0; for (var k = 0; k < list.length; k++) if (list[k][0] === id) i = k; return list[(i + (dir || 1) + list.length) % list.length][0]; }
+
+// ---- A picture -----------------------------------------------------------------------------------
+function newPicture(title) { return { title: title || "", page: "white", items: [], made: Date.now(), changed: Date.now(), next: 1 }; }
+function fixPicture(p) {
+  p = p && typeof p === "object" ? p : newPicture();
+  if (!Array.isArray(p.items)) p.items = [];
+  if (!p.page) p.page = "white";
+  if (!p.next) p.next = p.items.reduce(function (m, it) { return Math.max(m, (it.id || 0) + 1); }, 1);
+  return p;
+}
+function clamp(v) { return Math.max(0, Math.min(PAGE, v)); }
+// Shape sizes: a rectangle and an oval are wider than tall.
+function shapeBox(kind, size) {
+  if (kind === "rectangle") return [size * 1.6, size];
+  if (kind === "oval") return [size * 1.5, size];
+  if (kind === "line") return [size * 1.5, 0];
+  if (kind === "upline") return [0, size * 1.5];
+  return [size, size];
+}
+function addShape(p, kind, x, y, sizeId, color, fill, widthId) {
+  var wh = shapeBox(kind, sizeOf(sizeId));
+  var it = { id: p.next++, type: "shape", kind: kind, x: clamp(x), y: clamp(y), w: wh[0], h: wh[1], color: color, fill: !!fill && kind !== "line" && kind !== "upline", width: widthOf(widthId) };
+  p.items.push(it); p.changed = Date.now(); return it;
+}
+// A shape of any width and height (used by Draw It).
+function addBox(p, kind, x, y, w, h, color, fill, width) {
+  var it = { id: p.next++, type: "shape", kind: kind, x: x, y: y, w: w, h: h, color: color, fill: !!fill, width: width || 1.6 };
+  p.items.push(it); p.changed = Date.now(); return it;
+}
+// Words typed onto the page (Write words).
+function addText(p, text, x, y, sizeId, color) {
+  text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!text) return null;
+  var it = { id: p.next++, type: "text", text: text, x: clamp(x), y: clamp(y), size: Math.max(4, sizeOf(sizeId) / 3), color: color, width: 1 };
+  p.items.push(it); p.changed = Date.now(); return it;
+}
+function startStroke(p, x, y, color, widthId) {
+  var it = { id: p.next++, type: "stroke", color: color, width: widthOf(widthId), points: [[clamp(x), clamp(y)]] };
+  p.items.push(it); p.changed = Date.now(); return it;
+}
+function addPoint(stroke, x, y) {
+  var last = stroke.points[stroke.points.length - 1];
+  x = clamp(x); y = clamp(y);
+  if (last && Math.abs(last[0] - x) < 0.3 && Math.abs(last[1] - y) < 0.3) return false;
+  stroke.points.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]); return true;
+}
+
+// ---- Undo and redo --------------------------------------------------------------------------------
+function History() { this.back = []; this.fwd = []; }
+History.prototype.keep = function (p) { this.back.push(JSON.stringify(p)); if (this.back.length > 100) this.back.shift(); this.fwd = []; };
+History.prototype.undo = function (p) { if (!this.back.length) return null; this.fwd.push(JSON.stringify(p)); return JSON.parse(this.back.pop()); };
+History.prototype.redo = function (p) { if (!this.fwd.length) return null; this.back.push(JSON.stringify(p)); return JSON.parse(this.fwd.pop()); };
+
+// ---- Where things are ------------------------------------------------------------------------------
+function hPlace(x) { return x < 33.4 ? "left" : x > 66.6 ? "right" : "middle"; }
+function vPlace(y) { return y < 33.4 ? "top" : y > 66.6 ? "bottom" : "middle"; }
+function placeWords(x, y) {
+  var h = hPlace(x), v = vPlace(y);
+  if (h === "middle" && v === "middle") return "in the middle";
+  if (h === "middle") return "at the " + v + " in the middle";
+  if (v === "middle") return "on the " + h + " side";
+  return "in the " + v + " " + h + " corner";
+}
+// The keyboard pen's place in plain words, with numbers too: "column 25 of 50, row 10 of 50".
+function cursorWords(x, y) {
+  return placeWords(x, y) + ", " + Math.round(x / STEP) + " across and " + Math.round(y / STEP) + " down, of " + (PAGE / STEP);
+}
+// The number keys jump like a phone keypad: 1 top left, 5 middle, 9 bottom right.
+function keypadSpot(n) { n = parseInt(n, 10); if (!(n >= 1 && n <= 9)) return null; return [[16, 50, 84][(n - 1) % 3], [16, 50, 84][Math.floor((n - 1) / 3)]]; }
+
+function textWidth(it) { return it.text.length * it.size * 0.58; }
+function bounds(it) {
+  if (it.type === "text") { var tw = textWidth(it); return { x0: it.x - tw / 2, y0: it.y - it.size / 2, x1: it.x + tw / 2, y1: it.y + it.size / 2 }; }
+  if (it.type === "shape") return { x0: it.x - it.w / 2, y0: it.y - it.h / 2, x1: it.x + it.w / 2, y1: it.y + it.h / 2 };
+  var b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+  it.points.forEach(function (q) { b.x0 = Math.min(b.x0, q[0]); b.y0 = Math.min(b.y0, q[1]); b.x1 = Math.max(b.x1, q[0]); b.y1 = Math.max(b.y1, q[1]); });
+  return b;
+}
+function center(it) { var b = bounds(it); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
+function segDist(px, py, a, b) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  var t = l ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l)) : 0;
+  var x = a[0] + t * dx - px, y = a[1] + t * dy - py; return Math.sqrt(x * x + y * y);
+}
+// Points around a shape's outline (used to draw it, to find it, and to describe it).
+function outline(it) {
+  var x = it.x, y = it.y, w = it.w / 2, h = it.h / 2, pts = [], i, a;
+  switch (it.kind) {
+    case "circle": case "oval": for (i = 0; i <= 48; i++) { a = i / 48 * 2 * Math.PI; pts.push([x + w * Math.cos(a), y + h * Math.sin(a)]); } break;
+    case "square": case "rectangle": pts = [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h], [x - w, y - h]]; break;
+    case "triangle": pts = [[x, y - h], [x + w, y + h], [x - w, y + h], [x, y - h]]; break;
+    case "diamond": pts = [[x, y - h], [x + w, y], [x, y + h], [x - w, y], [x, y - h]]; break;
+    case "star": for (i = 0; i <= 10; i++) { a = -Math.PI / 2 + i * Math.PI / 5; var r = i % 2 ? 0.4 : 1; pts.push([x + w * r * Math.cos(a), y + h * r * Math.sin(a)]); } break;
+    case "heart": for (i = 0; i <= 48; i++) { a = i / 48 * 2 * Math.PI; var hx = 16 * Math.pow(Math.sin(a), 3), hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)); pts.push([x + hx / 17 * w, y + (hy + 2) / 17 * h]); } break;
+    case "line": pts = [[x - w, y], [x + w, y]]; break;
+    case "upline": pts = [[x, y - h], [x, y + h]]; break;
+  }
+  return pts;
+}
+function inside(pts, px, py) {
+  var c = false;
+  for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    if (((pts[i][1] > py) !== (pts[j][1] > py)) && (px < (pts[j][0] - pts[i][0]) * (py - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0])) c = !c;
+  }
+  return c;
+}
+// What is at a spot, top-most first.
+function itemsAt(p, px, py, reach) {
+  reach = reach === undefined ? 2 : reach;
+  var out = [];
+  for (var k = p.items.length - 1; k >= 0; k--) {
+    var it = p.items[k];
+    if (it.type === "text") { var tb = bounds(it); if (px >= tb.x0 - reach && px <= tb.x1 + reach && py >= tb.y0 - reach && py <= tb.y1 + reach) out.push(it); continue; }
+    var pts = it.type === "shape" ? outline(it) : it.points, hit = false;
+    if (it.type === "shape" && it.fill && inside(pts, px, py)) hit = true;
+    for (var i = 0; !hit && i < pts.length; i++) {
+      var d = pts.length === 1 ? Math.hypot(px - pts[0][0], py - pts[0][1]) : (i ? segDist(px, py, pts[i - 1], pts[i]) : 1e9);
+      if (d <= reach + it.width / 2) hit = true;
+    }
+    if (hit) out.push(it);
+  }
+  return out;
+}
+function hereWords(p, x, y) {
+  var at = itemsAt(p, x, y);
+  if (!at.length) return "Nothing here, just the " + colorName(p.page) + " page.";
+  return "Here: " + at.slice(0, 3).map(function (it) { return itemName(it, p); }).join("; ") + ".";
+}
+
+// ---- Understanding a line drawn by hand ------------------------------------------------------------
+function strokeKind(it) {
+  var pts = it.points, n = pts.length, b = bounds(it), w = b.x1 - b.x0, h = b.y1 - b.y0, size = Math.max(w, h);
+  if (n < 2 || size < 2.5) return { kind: "dot" };
+  var len = 0, i;
+  for (i = 1; i < n; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  var chord = Math.hypot(pts[n - 1][0] - pts[0][0], pts[n - 1][1] - pts[0][1]);
+  // turning: total and sharp corners
+  var turn = 0, sharp = 0, flips = 0, lastSign = 0, prev = null;
+  var simp = [pts[0]];
+  for (i = 1; i < n; i++) if (Math.hypot(pts[i][0] - simp[simp.length - 1][0], pts[i][1] - simp[simp.length - 1][1]) >= Math.max(1.5, size / 25)) simp.push(pts[i]);
+  for (i = 1; i < simp.length; i++) {
+    var a = Math.atan2(simp[i][1] - simp[i - 1][1], simp[i][0] - simp[i - 1][0]);
+    if (prev !== null) {
+      var d = a - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      turn += d;
+      if (Math.abs(d) > 1.0) sharp++;
+      var sg = d > 0.15 ? 1 : d < -0.15 ? -1 : 0;
+      if (sg && lastSign && sg !== lastSign) flips++;
+      if (sg) lastSign = sg;
+    }
+    prev = a;
+  }
+  // a closed shape also turns where the end meets the start
+  var closedNow = simp.length > 3 && Math.hypot(simp[simp.length - 1][0] - simp[0][0], simp[simp.length - 1][1] - simp[0][1]) < Math.max(3, 0.25 * size);
+  if (closedNow) {
+    var a1 = Math.atan2(simp[1][1] - simp[0][1], simp[1][0] - simp[0][0]), dd = a1 - prev;
+    while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI;
+    if (Math.abs(dd) > 1.0) sharp++;
+  }
+  if (chord / len > 0.92) {
+    var ang = Math.abs(Math.atan2(pts[n - 1][1] - pts[0][1], pts[n - 1][0] - pts[0][0]) * 180 / Math.PI);
+    if (ang > 90) ang = 180 - ang;
+    if (ang < 20) return { kind: "line", dir: "across" };
+    if (ang > 70) return { kind: "line", dir: "up and down" };
+    var goesUp = (pts[n - 1][0] - pts[0][0]) * (pts[n - 1][1] - pts[0][1]) < 0;
+    return { kind: "line", dir: goesUp ? "slanting up to the right" : "slanting down to the right" };
+  }
+  var closed = chord < Math.max(3, 0.25 * size) && len > 2 * size;
+  if (len > 7 * (w + h) / 2 && flips > 6) return { kind: "scribble" };
+  if (Math.abs(turn) > 3 * Math.PI && !closed) return { kind: "spiral" };
+  if (closed) {
+    var c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], rs = pts.map(function (q) { return Math.hypot((q[0] - c[0]) / Math.max(w, 1), (q[1] - c[1]) / Math.max(h, 1)); });
+    var mean = rs.reduce(function (s, r) { return s + r; }, 0) / rs.length;
+    var sd = Math.sqrt(rs.reduce(function (s, r) { return s + (r - mean) * (r - mean); }, 0) / rs.length);
+    var corners = sharp;
+    if (corners === 3 || corners === 2) return { kind: "triangle" };
+    if (corners === 4 || corners === 5) return { kind: w / h > 1.3 || h / w > 1.3 ? "rectangle" : "square" };
+    if (sd / mean < 0.12 && sharp <= 1) return { kind: w / h > 1.3 || h / w > 1.3 ? "oval" : "circle" };
+    return { kind: "loop" };
+  }
+  if (sharp >= 3 && flips >= 2) return { kind: "zigzag" };
+  if (flips >= 2) return { kind: "wavy line" };
+  return { kind: "curve" };
+}
+function kindOf(it) { if (it.type === "text") return "words"; return it.type === "shape" ? { circle: "circle", oval: "oval", square: "square", rectangle: "rectangle", triangle: "triangle", star: "star", heart: "heart", diamond: "diamond", line: "line", upline: "line" }[it.kind] : strokeKind(it).kind; }
+function sizeWords(it) {
+  var b = bounds(it), area = Math.max(b.x1 - b.x0, 1) * Math.max(b.y1 - b.y0, 1), long = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+  if (kindOf(it) === "line" || kindOf(it) === "dot") return long < 3 ? "tiny" : long < 15 ? "short" : long < 45 ? "" : "long";
+  return area < 50 ? "tiny" : area < 300 ? "small" : area < 1500 ? "" : area < 4000 ? "big" : "very big";
+}
+function itemName(it, p) {
+  if (it.type === "text") { var tc = center(it); return "the words \"" + it.text + "\" in " + colorName(it.color) + " " + placeWords(tc[0], tc[1]); }
+  var k = kindOf(it), words = [];
+  var sz = sizeWords(it); if (sz) words.push(sz);
+  words.push(colorName(it.color));
+  var coloredIn = it.fill && it.fillColor && it.fillColor !== it.color;
+  if (it.fill && !coloredIn) words.push("filled");
+  var name = k;
+  if (it.type === "stroke") {
+    var sk = strokeKind(it);
+    if (k === "line") name = "line " + sk.dir;
+    else if (["circle", "oval", "square", "rectangle", "triangle"].indexOf(k) >= 0) name = k + " drawn by hand";
+  } else if (it.kind === "line") name = "line across";
+  else if (it.kind === "upline") name = "line up and down";
+  var c = center(it);
+  return article(words.concat([name]).join(" ")) + (coloredIn ? " colored in " + colorName(it.fillColor) : "") + " " + placeWords(c[0], c[1]);
+}
+// The color you see most: the inside of a colored-in thing, otherwise its line.
+function mainColor(it) { return it.fill && it.fillColor ? it.fillColor : it.color; }
+// Things that have an inside, so they can be colored in.
+function canColorIn(it) {
+  if (it.type === "shape") return it.kind !== "line" && it.kind !== "upline";
+  if (it.type === "stroke") return ["circle", "oval", "square", "rectangle", "triangle", "loop"].indexOf(strokeKind(it).kind) >= 0;
+  return false;
+}
+// Things the spot is inside of, the smallest first (the pen in the middle of a circle is inside it).
+function itemsAround(p, px, py) {
+  var out = p.items.filter(function (it) { return canColorIn(it) && inside(it.type === "shape" ? outline(it) : it.points, px, py); });
+  function area(it) { var b = bounds(it); return (b.x1 - b.x0) * (b.y1 - b.y0); }
+  return out.sort(function (a, b) { return area(a) - area(b); });
+}
+// Where a color can go, for the question "Where do you want red?".
+// Each choice: { kind: "item", item, label } or { kind: "page" } or { kind: "pen" }.
+function colorChoices(p, x, y, color) {
+  var out = [], seen = {}, name = colorName(color);
+  function addItem(it, near) {
+    if (seen[it.id]) return; seen[it.id] = true;
+    var verb = canColorIn(it) ? "Color in " : "Make ";
+    var label = verb + itemName(it, p) + (canColorIn(it) ? "" : " " + name);
+    out.push({ kind: "item", item: it, near: near, label: (near ? "At the pen: " : "") + label });
+  }
+  itemsAt(p, x, y).concat(itemsAround(p, x, y)).forEach(function (it) { addItem(it, true); });
+  out.push({ kind: "page", label: "The whole page, behind everything" });
+  out.push({ kind: "pen", label: "My pen and shapes: draw in " + name + " from now on" });
+  for (var k = p.items.length - 1; k >= 0; k--) addItem(p.items[k], false);
+  return out;
+}
+// Puts the color there. Returns the words to say.
+function applyColor(p, choice, color) {
+  var name = colorName(color);
+  if (choice.kind === "page") { p.page = color; p.changed = Date.now(); return "The page is " + name + " now."; }
+  if (choice.kind === "pen") return "Your pen and shapes are " + name + " now.";
+  var it = choice.item;
+  if (p.items.indexOf(it) < 0) { for (var i = 0; i < p.items.length; i++) if (p.items[i].id === it.id) it = p.items[i]; }
+  if (canColorIn(it)) { it.fill = true; it.fillColor = color; }
+  else it.color = color;
+  p.changed = Date.now();
+  return "Done: " + itemName(it, p) + ".";
+}
+function article(s) { return (/^[aeiou]/i.test(s) ? "an " : "a ") + s; }
+
+// ---- What the picture shows -----------------------------------------------------------------------
+var WARM = { yellow: 1, orange: 1 }, GREENS = { green: 1, lightgreen: 1 }, BLUES = { blue: 1, lightblue: 1 };
+function roundish(k) { return k === "circle" || k === "oval" || k === "loop" || k === "scribble" || k === "star"; }
+function boxy(k) { return k === "square" || k === "rectangle"; }
+function overlapX(a, b) { return Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0); }
+// Things that look like something: a house, a tree, a sun, a flower, a person, grass, the sky, water...
+function findScenes(p) {
+  var used = {}, scenes = [], items = p.items;
+  var info = items.map(function (it) { return { it: it, k: kindOf(it), b: bounds(it), c: center(it) }; });
+  function take(list, name, label) { list.forEach(function (x) { used[x.it.id] = label || name; }); scenes.push({ name: name, items: list.map(function (x) { return x.it; }), at: placeWords(list[0].c[0], list[0].c[1]) }); }
+  // things Draw It made know what they are
+  var groups = {};
+  info.forEach(function (x) { if (x.it.group) (groups[x.it.group] = groups[x.it.group] || []).push(x); });
+  Object.keys(groups).forEach(function (g) { var list = groups[g]; take(list, list[0].it.groupName || "a drawing"); });
+  // a house: a box with a triangle on top
+  info.forEach(function (box) {
+    if (used[box.it.id] || !boxy(box.k)) return;
+    var roof = info.find(function (t) { return !used[t.it.id] && t.k === "triangle" && Math.abs(t.b.y1 - box.b.y0) < 8 && overlapX(t.b, box.b) > 0.5 * (box.b.x1 - box.b.x0); });
+    if (roof) {
+      var inner = info.filter(function (d) { return !used[d.it.id] && d !== box && d !== roof && d.b.x0 >= box.b.x0 - 1 && d.b.x1 <= box.b.x1 + 1 && d.b.y0 >= box.b.y0 - 1 && d.b.y1 <= box.b.y1 + 1; });
+      take([box, roof].concat(inner), "a house");
+    }
+  });
+  // a tree: a brown trunk with something green and round on top
+  info.forEach(function (tr) {
+    if (used[tr.it.id] || mainColor(tr.it) !== "brown" || !(tr.k === "line" || boxy(tr.k)) || (tr.b.y1 - tr.b.y0) < (tr.b.x1 - tr.b.x0)) return;
+    var top = info.find(function (g) { return !used[g.it.id] && GREENS[mainColor(g.it)] && roundish(g.k) && g.c[1] < tr.c[1] && Math.abs(g.b.y1 - tr.b.y0) < 10 && overlapX(g.b, tr.b) > -3; });
+    if (top) take([tr, top], "a tree");
+  });
+  // a flower: a green stem with a colorful round thing on top
+  info.forEach(function (st) {
+    if (used[st.it.id] || !GREENS[mainColor(st.it)] || st.k !== "line" || (st.b.y1 - st.b.y0) < (st.b.x1 - st.b.x0)) return;
+    var bloom = info.find(function (f) { return !used[f.it.id] && !GREENS[mainColor(f.it)] && (roundish(f.k) || f.k === "heart") && Math.abs(f.b.y1 - st.b.y0) < 6 && overlapX(f.b, st.b) > -3; });
+    if (bloom) take([st, bloom], "a flower");
+  });
+  // a person: a round head above a body line
+  info.forEach(function (head) {
+    if (used[head.it.id] || !(head.k === "circle" || head.k === "oval") || (head.b.x1 - head.b.x0) > 30) return;
+    var body = info.find(function (l) { return !used[l.it.id] && l.k === "line" && (l.b.y1 - l.b.y0) > (l.b.x1 - l.b.x0) && Math.abs(l.b.y0 - head.b.y1) < 5 && overlapX(l.b, head.b) > -2; });
+    if (body) {
+      var limbs = info.filter(function (l) { return !used[l.it.id] && l !== body && l.k === "line" && l.b.y0 >= head.b.y1 - 2 && l.b.y1 <= body.b.y1 + 25 && overlapX(l.b, body.b) > -3; });
+      take([head, body].concat(limbs.slice(0, 4)), "a person");
+    }
+  });
+  info.forEach(function (x) {
+    if (used[x.it.id]) return;
+    var col = mainColor(x.it), wide = (x.b.x1 - x.b.x0) > 55;
+    if (WARM[col] && (roundish(x.k) || x.k === "star") && x.c[1] < 45) take([x], "a sun");
+    else if (x.k === "star" && x.c[1] < 50) take([x], "a star in the sky");
+    else if (x.k === "heart") take([x], "a heart");
+    else if (GREENS[col] && wide && x.c[1] > 66) take([x], "grass");
+    else if (col === "brown" && wide && x.c[1] > 66) take([x], "the ground");
+    else if (BLUES[col] && wide && x.c[1] < 30) take([x], "the sky");
+    else if (BLUES[col] && (x.k === "wavy line" || (wide && x.c[1] > 55))) take([x], "water");
+    else if ((col === "white" || col === "gray") && x.k === "circle" && x.c[1] < 40) take([x], "a moon");
+    else if ((col === "white" || col === "gray" || col === "lightblue") && (x.k === "oval" || x.k === "loop" || x.k === "scribble") && x.c[1] < 40) take([x], "a cloud");
+  });
+  return { scenes: scenes, used: used };
+}
+function joinWords(list) { return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list[list.length - 1]; }
+// The description read to the person when they are done (and any time they ask).
+function describePicture(p) {
+  p = fixPicture(p);
+  var n = p.items.length, out = [];
+  if (!n) return { summary: "The page is empty. It is " + colorName(p.page) + ". Draw something, then ask again.", lines: [] };
+  var f = findScenes(p), names = f.scenes.map(function (s) { return s.name; });
+  var counts = {}; names.forEach(function (x) { counts[x] = (counts[x] || 0) + 1; });
+  var nice = Object.keys(counts).map(function (x) { var c = counts[x]; if (c === 1) return x; var noun = x.replace(/^an? /, ""); return c + " " + (noun === "grass" || noun === "water" || noun === "the sky" || noun === "the ground" ? noun : noun.replace(/ in the sky$/, "") + "s"); });
+  var title = p.title ? "Your picture, " + p.title + ", " : "Your picture ";
+  out.push(title + "has " + n + (n === 1 ? " thing" : " things") + " on a " + colorName(p.page) + " page.");
+  if (nice.length) out.push("It looks like " + (f.scenes.length === n ? "" : "it has ") + joinWords(nice) + ".");
+  var lines = [];
+  f.scenes.forEach(function (s) {
+    var parts = s.items.map(function (it) { return itemName(it, p); });
+    lines.push(cap(s.name) + " " + s.at + ": " + joinWords(parts) + ".");
+  });
+  p.items.forEach(function (it) { if (!f.used[it.id]) lines.push(cap(itemName(it, p)) + "."); });
+  // where the drawing is, and the colors
+  var all = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+  p.items.forEach(function (it) { var b = bounds(it); all.x0 = Math.min(all.x0, b.x0); all.y0 = Math.min(all.y0, b.y0); all.x1 = Math.max(all.x1, b.x1); all.y1 = Math.max(all.y1, b.y1); });
+  var spread = (all.x1 - all.x0) * (all.y1 - all.y0) / (PAGE * PAGE);
+  out.push(spread > 0.6 ? "Your drawing fills most of the page." : spread > 0.2 ? "Your drawing covers part of the page, mostly " + placeWords((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2) + "." : "Your drawing is small, " + placeWords((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2) + ".");
+  var cols = []; p.items.forEach(function (it) { [it.color, it.fill ? it.fillColor : null].forEach(function (id) { if (!id) return; var c = colorName(id); if (cols.indexOf(c) < 0) cols.push(c); }); });
+  out.push("Colors: " + joinWords(cols) + ".");
+  return { summary: out.join(" "), lines: lines };
+}
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function describeText(p) { var d = describePicture(p); return d.summary + (d.lines.length ? " " + d.lines.join(" ") : ""); }
+
+// ---- Saved drawings ------------------------------------------------------------------------------------
+function newSave() { return { pictures: [], current: null }; }
+function fixSave(s) { s = s && typeof s === "object" ? s : {}; if (!Array.isArray(s.pictures)) s.pictures = []; s.pictures = s.pictures.map(fixPicture); if (!("current" in s)) s.current = null; return s; }
+function storePicture(save, pic) {
+  pic.changed = Date.now();
+  if (!pic.title) pic.title = "Drawing " + (save.pictures.length + 1);
+  var i = save.pictures.findIndex(function (x) { return x.made === pic.made; });
+  var copy = JSON.parse(JSON.stringify(pic));
+  if (i >= 0) save.pictures[i] = copy; else save.pictures.unshift(copy);
+  return copy;
+}
+function pictureLine(pic) { var n = pic.items.length; return pic.title + ": " + n + (n === 1 ? " thing" : " things") + ", changed " + new Date(pic.changed).toLocaleDateString(); }
+
+var HELP_TEXT = [
+  "Drawing With Sona lets blind and sighted people draw with a keyboard or a touch screen, and tells you what you drew.",
+  "The pen: arrow keys move the pen a little; hold Shift to move it further. Home, End, Page Up and Page Down move it slanting. As it moves you hear a tone: higher near the top of the page, lower near the bottom, and in your left or right ear for the sides. A bump means the edge of the page, and a click means the pen crossed something you drew.",
+  "Space puts the pen down to draw, or lifts it up to move without drawing. The number keys 1 to 9 jump around the page like a phone keypad: 1 top left, 5 the middle, 9 bottom right.",
+  "Shapes: Enter puts the chosen shape where the pen is. S chooses the next shape, C the next color, plus and minus the size, F fills shapes or not, T the thickness of the pen.",
+  "W says where the pen is and what is there. Delete erases the thing under the pen. Control+Z undoes and Control+Y redoes. D describes your picture.",
+  "With a touch screen: in Draw mode your finger draws. In Explore mode your finger tells you what is under it. The buttons around the page move the pen too, so you can draw with a screen reader.",
+  "When you are done, press I'm done. You hear a description of your picture: what is in it, where, and the colors. Then you can save it, keep drawing, or save it as a picture file.",
+  "More keys on the drawing page: the number pad moves the pen too. B changes the page color. P picks the pen, S the shapes. E turns on erasing, and X exploring. The square brackets jump from one thing you drew to the next. G goes to Draw It. Insert or slash starts writing words: type them, then Enter writes them where the pen is. Zero jumps to the middle. Escape lifts the pen, or goes back.",
+  "Draw It: type what you want, like \"a red house with a sun and two trees on green grass\", or \"a snowman and three stars at night\", then press Draw It. It knows houses, trees, flowers, people, dogs, cats, cars, snowmen, mountains, the sun and moon, clouds, stars, birds, kites, balloons, rainbows, hearts, balls, apples, boats, fish, butterflies, smiley faces, shapes, grass, sky, water and roads, with colors, sizes like big and small, numbers, and places like top left.",
+  "Coloring: every color has its own key. Hold Shift and press it: Shift+R red, Shift+O orange, Shift+Y yellow, Shift+G green, Shift+L light green, Shift+B blue, Shift+S light blue, like the sky, Shift+P purple, Shift+I pink, Shift+N brown, Shift+A gray, Shift+K black, Shift+W white. Then you are asked where you want the color: the thing at the pen first, then the whole page, your pen, and every other thing in your picture. Up and down arrows go through the choices, Enter picks one, or press its number. A shape or a closed shape you drew is colored in and keeps its outline; a line or words change color. The Color in button does the same with a touch or a mouse.",
+  "Wallpaper and screen saver: when you are done, or in My drawings, Use as my wallpaper puts your picture on your desktop or phone, and Use in my screen saver adds it to your screen saver's pictures. In a web browser or on an iPhone, Save as a picture file, then choose it in your wallpaper settings.",
+  "Your drawings are kept in My drawings, for each person."
+].join("\n\n");
+
+
+// ---- Draw It: draw what you describe in words -------------------------------------------------------
+// Each thing is drawn from shapes and lines. They are kept together (a group), so the description
+// can say "a house" again. Sizes are about how tall the thing is, on the 100 by 100 page.
+var STOP_WORDS = /^(a|an|the|of|in|on|at|to|is|are|please|draw|make|me|my|some|picture|drawing|i|want|like|would|and|it|that|there|very|by|for|page|background|night|dark|time|sunny|day|happy|nice|pretty|cute|can|you|who|has|have|its|it's|out|up|down|front|behind|top|bottom|left|right|middle|center|centre|sky|ground|this|these|those|we|our|lots)$/;
+var NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, some: 3, few: 3, many: 5, lots: 5 };
+var SIZE_WORDS = { tiny: 0.45, little: 0.65, small: 0.65, big: 1.4, large: 1.4, huge: 1.8, giant: 1.8, enormous: 1.8 };
+var COLOR_WORDS = { black: "black", red: "red", orange: "orange", yellow: "yellow", gold: "yellow", golden: "yellow", green: "green", "light green": "lightgreen",
+  blue: "blue", "light blue": "lightblue", "sky blue": "lightblue", navy: "blue", purple: "purple", violet: "purple", pink: "pink", brown: "brown", gray: "gray", grey: "gray",
+  silver: "gray", white: "white" };
+// where things go when you do not say: [x, y]; "ground" things stand on the grass in a row
+var THINGS = {
+  house: { zone: "ground", size: 30, parts: { roof: "red", walls: "orange", door: "brown", window: "lightblue" } },
+  tree: { zone: "ground", size: 34, parts: { trunk: "brown", leaves: "green" } },
+  flower: { zone: "ground", size: 16, parts: { stem: "green", petals: "pink" } },
+  person: { zone: "ground", size: 26, parts: { body: "black" }, words: ["people", "man", "woman", "boy", "girl", "kid", "child", "children", "me", "friend", "friends", "stick figure"] },
+  dog: { zone: "ground", size: 16, parts: { body: "brown" }, words: ["puppy", "dogs"] },
+  cat: { zone: "ground", size: 15, parts: { body: "orange" }, words: ["kitten", "kitty", "cats"] },
+  car: { zone: "ground", size: 16, parts: { body: "red", wheels: "black" }, words: ["truck", "cars"] },
+  snowman: { zone: "ground", size: 32, parts: { body: "white", hat: "black" }, words: ["snowmen"] },
+  mountain: { zone: "back", size: 45, parts: { body: "gray", snow: "white" }, words: ["mountains", "hill", "hills"] },
+  sun: { at: [80, 16], size: 18, parts: { body: "yellow" } },
+  moon: { at: [80, 16], size: 14, parts: { body: "gray" } },
+  cloud: { zone: "sky", size: 12, parts: { body: "gray" }, words: ["clouds"] },
+  star: { zone: "sky", size: 8, parts: { body: "yellow" }, words: ["stars"] },
+  bird: { zone: "sky", size: 8, parts: { body: "black" }, words: ["birds"] },
+  kite: { zone: "sky", size: 14, parts: { body: "red", string: "black" } },
+  balloon: { zone: "sky", size: 12, parts: { body: "red", string: "black" }, words: ["balloons"] },
+  rainbow: { at: [50, 36], size: 40, parts: {} },
+  heart: { zone: "free", size: 18, parts: { body: "red" }, words: ["hearts"] },
+  ball: { zone: "ground", size: 8, parts: { body: "red" }, words: ["balls"] },
+  apple: { zone: "free", size: 12, parts: { body: "red", stem: "brown" }, words: ["apples"] },
+  boat: { zone: "water", size: 16, parts: { body: "brown", sail: "white" }, words: ["ship", "boats"] },
+  fish: { zone: "water", size: 10, parts: { body: "orange" }, words: ["fishes"] },
+  butterfly: { zone: "sky", size: 12, parts: { wings: "purple", body: "black" }, words: ["butterflies"] },
+  face: { zone: "free", size: 30, parts: { body: "yellow" }, words: ["smiley", "smiley face", "happy face", "smile"] },
+  circle: { zone: "free", size: 18, parts: { body: "blue" }, words: ["circles"] },
+  square: { zone: "free", size: 18, parts: { body: "blue" }, words: ["squares", "box"] },
+  triangle: { zone: "free", size: 18, parts: { body: "blue" }, words: ["triangles"] },
+  diamond: { zone: "free", size: 18, parts: { body: "blue" }, words: ["diamonds"] },
+  grass: { layer: "grass", parts: { body: "green" }, words: ["lawn", "field", "meadow", "ground"] },
+  sky: { layer: "sky", parts: { body: "lightblue" } },
+  water: { layer: "water", parts: { body: "blue" }, words: ["sea", "ocean", "lake", "river", "pond", "waves"] },
+  road: { layer: "road", parts: { body: "gray" }, words: ["street", "path"] }
+};
+var WORD_TO_THING = {};
+Object.keys(THINGS).forEach(function (k) { WORD_TO_THING[k] = k; WORD_TO_THING[k + "s"] = k; (THINGS[k].words || []).forEach(function (w) { WORD_TO_THING[w] = k; }); });
+var PART_WORDS = { roof: "roof", walls: "walls", wall: "walls", door: "door", window: "window", windows: "window", trunk: "trunk", leaves: "leaves", petals: "petals", petal: "petals",
+  stem: "stem", wheels: "wheels", wheel: "wheels", hat: "hat", snow: "snow", wings: "wings", sail: "sail", string: "string", shirt: "body", body: "body" };
+var PLACE_WORDS = [["top left", [20, 18]], ["top right", [80, 18]], ["bottom left", [20, 78]], ["bottom right", [80, 78]], ["upper left", [20, 18]], ["upper right", [80, 18]],
+  ["lower left", [20, 78]], ["lower right", [80, 78]], ["in the sky", [50, 20]], ["at the top", [50, 18]], ["on top", [50, 18]], ["at the bottom", [50, 80]], ["on the left", [20, 55]],
+  ["on the right", [80, 55]], ["in the middle", [50, 50]], ["in the center", [50, 50]], ["in the centre", [50, 50]]];
+
+function nearWord(w, list) {     // forgive a small typing mistake: "hous" is house, "tre" is tree
+  if (list[w]) return list[w];
+  if (w.length < 3 || STOP_WORDS.test(w)) return null;
+  for (var k in list) { if (Math.abs(k.length - w.length) <= 1 && editDistance(k, w) <= 1) return list[k]; }
+  return null;
+}
+function editDistance(a, b) {
+  var d = []; for (var i = 0; i <= a.length; i++) { d[i] = [i]; for (var j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+  return d[a.length][b.length];
+}
+// Read a description into a list of things: { thing, count, scale, color, parts, at }.
+function readWish(text) {
+  var t = " " + String(text || "").toLowerCase().replace(/[^a-z0-9' ,.;!?-]+/g, " ").replace(/-/g, " ") + " ";
+  var page = null, unknown = [];
+  if (/\b(at night|night time|nighttime|in the dark|dark sky)\b/.test(t)) page = "black";
+  var bg = t.match(/\b(?:on an? |with an? )?([a-z ]+?) (?:page|background)\b/);
+  if (bg) { var bgc = COLOR_WORDS[bg[1].trim()] || COLOR_WORDS[bg[1].trim().split(" ").pop()]; if (bgc) page = bgc; }
+  var pieces = t.split(/,|;|\.|!|\?| and | with | next to | beside | near | under | above | below | on top of | then | plus | also /);
+  var out = [], last = null;
+  pieces.forEach(function (raw) {
+    var piece = " " + raw.trim() + " ";
+    if (!raw.trim()) return;
+    var at = null;
+    PLACE_WORDS.forEach(function (pw) { if (!at && piece.indexOf(" " + pw[0] + " ") >= 0) { at = pw[1]; piece = piece.replace(" " + pw[0] + " ", " "); } });
+    var words = piece.trim().split(/\s+/), count = 1, scale = 1, color = null, part = null, found = false, leftover = [];
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i], two = i + 1 < words.length ? w + " " + words[i + 1] : "";
+      if (two && COLOR_WORDS[two]) { color = COLOR_WORDS[two]; i++; continue; }
+      var thing = null;
+      if (two && WORD_TO_THING[two]) { thing = WORD_TO_THING[two]; i++; }
+      else if (/^\d+$/.test(w)) { count = Math.min(10, parseInt(w, 10)); continue; }
+      else if (NUMBERS[w] !== undefined) { count = NUMBERS[w]; continue; }
+      else if (SIZE_WORDS[w]) { scale = SIZE_WORDS[w]; continue; }
+      else if (COLOR_WORDS[w]) { color = COLOR_WORDS[w]; continue; }
+      else if (PART_WORDS[w]) { part = PART_WORDS[w]; if (last && color) { last.parts[part] = color; color = null; } continue; }
+      else thing = nearWord(w, WORD_TO_THING);
+      if (thing) {
+        // "grass" or "sky" with "page" or "background" is the page color, not a thing
+        if (!((thing === "grass" || thing === "sky") && /\b(page|background)\b/.test(piece))) {
+          var wish = { thing: thing, count: count, scale: scale, color: color, parts: {}, at: at };
+          out.push(wish); last = wish; found = true;
+        }
+        count = 1; scale = 1; color = null;
+        continue;
+      }
+      if (!STOP_WORDS.test(w)) leftover.push(w);
+    }
+    if (leftover.length && !found) unknown.push(leftover.join(" "));
+    else if (leftover.length) unknown.push(leftover.join(" "));
+  });
+  return { things: out, page: page, unknown: unknown };
+}
+
+// Drawing each thing from shapes. g = group id, x/y = where it stands (its bottom middle for ground things).
+function drawThing(p, wish, x, y, s, g) {
+  var name = wish.thing, col = function (part) { return wish.parts[part] || (part === "body" && wish.color) || (Object.keys(THINGS[name].parts)[0] === part && wish.color) || THINGS[name].parts[part]; };
+  var made = [];
+  function box(kind, cx, cy, w, h, color, fill, width) { var it = addBox(p, kind, cx, cy, w, h, color, fill, width); made.push(it); return it; }
+  function line(points, color, width) { var it = { id: p.next++, type: "stroke", color: color, width: width || 1.6, points: points.map(function (q) { return [Math.round(clamp(q[0]) * 10) / 10, Math.round(clamp(q[1]) * 10) / 10]; }) }; p.items.push(it); made.push(it); return it; }
+  switch (name) {
+    case "house":
+      box("square", x, y - s / 2, s, s, col("walls"), true);
+      box("triangle", x, y - s - s * 0.35, s * 1.2, s * 0.7, col("roof"), true);
+      box("rectangle", x, y - s * 0.18, s * 0.25, s * 0.36, col("door"), true);
+      box("square", x - s * 0.28, y - s * 0.68, s * 0.2, s * 0.2, col("window"), true);
+      box("square", x + s * 0.28, y - s * 0.68, s * 0.2, s * 0.2, col("window"), true);
+      break;
+    case "tree":
+      box("upline", x, y - s * 0.3, 0, s * 0.6, col("trunk"), false, 3.2);
+      box("circle", x, y - s * 0.6 - s * 0.25, s * 0.5, s * 0.5, col("leaves"), true);
+      break;
+    case "flower":
+      box("upline", x, y - s * 0.35, 0, s * 0.7, col("stem"), false, 1.6);
+      box("circle", x, y - s * 0.7 - s * 0.15, s * 0.3, s * 0.3, col("petals"), true);
+      box("circle", x, y - s * 0.85, s * 0.1, s * 0.1, "yellow", true);
+      break;
+    case "person":
+      var c = col("body"), hr = s * 0.15;
+      box("circle", x, y - s + hr, hr * 2, hr * 2, c, false, 1.6);
+      line([[x, y - s + hr * 2], [x, y - s * 0.35]], c);
+      line([[x, y - s * 0.62], [x - s * 0.22, y - s * 0.48]], c); line([[x, y - s * 0.62], [x + s * 0.22, y - s * 0.48]], c);
+      line([[x, y - s * 0.35], [x - s * 0.15, y]], c); line([[x, y - s * 0.35], [x + s * 0.15, y]], c);
+      break;
+    case "dog": case "cat":
+      var bc = col("body");
+      box("oval", x, y - s * 0.35, s, s * 0.45, bc, true);
+      box("circle", x + s * 0.5, y - s * 0.7, s * 0.4, s * 0.4, bc, true);
+      box("triangle", x + s * (name === "cat" ? 0.42 : 0.38), y - s * 0.95, s * 0.14, s * 0.18, bc, true);
+      box("triangle", x + s * (name === "cat" ? 0.6 : 0.64), y - s * 0.95, s * 0.14, s * 0.18, bc, true);
+      line([[x - s * 0.3, y - s * 0.2], [x - s * 0.3, y]], bc, 1.6); line([[x + s * 0.3, y - s * 0.2], [x + s * 0.3, y]], bc, 1.6);
+      line([[x - s * 0.5, y - s * 0.4], [x - s * 0.75, y - s * (name === "cat" ? 0.8 : 0.6)]], bc, 1.6);
+      break;
+    case "car":
+      box("rectangle", x, y - s * 0.4, s * 1.6, s * 0.4, col("body"), true);
+      box("rectangle", x, y - s * 0.72, s * 0.9, s * 0.3, col("body"), true);
+      box("circle", x - s * 0.5, y - s * 0.15, s * 0.3, s * 0.3, col("wheels"), true);
+      box("circle", x + s * 0.5, y - s * 0.15, s * 0.3, s * 0.3, col("wheels"), true);
+      break;
+    case "snowman":
+      var sb = col("body");
+      box("circle", x, y - s * 0.22, s * 0.44, s * 0.44, sb, true, 1.6);
+      box("circle", x, y - s * 0.6, s * 0.32, s * 0.32, sb, true, 1.6);
+      box("circle", x, y - s * 0.86, s * 0.22, s * 0.22, sb, true, 1.6);
+      box("rectangle", x, y - s * 1.02, s * 0.2, s * 0.12, col("hat"), true);
+      break;
+    case "mountain":
+      box("triangle", x, y - s / 2, s * 1.4, s, col("body"), true);
+      box("triangle", x, y - s * 0.86, s * 0.4, s * 0.28, col("snow"), true);
+      break;
+    case "sun":
+      box("circle", x, y, s, s, col("body"), true);
+      for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; line([[x + Math.cos(a) * s * 0.65, y + Math.sin(a) * s * 0.65], [x + Math.cos(a) * s * 0.95, y + Math.sin(a) * s * 0.95]], col("body"), 1.6); }
+      break;
+    case "moon": box("circle", x, y, s, s, col("body"), true); break;
+    case "cloud":
+      box("oval", x, y, s * 1.6, s * 0.8, col("body"), true); box("oval", x + s * 0.5, y - s * 0.3, s * 1.1, s * 0.7, col("body"), true);
+      break;
+    case "star": box("star", x, y, s, s, col("body"), true); break;
+    case "bird": line([[x - s / 2, y - s * 0.2], [x - s * 0.2, y], [x, y - s * 0.1], [x + s * 0.2, y], [x + s / 2, y - s * 0.2]], col("body"), 1.6); break;
+    case "kite":
+      box("diamond", x, y, s * 0.7, s, col("body"), true);
+      line([[x, y + s / 2], [x - s * 0.2, y + s], [x + s * 0.1, y + s * 1.5], [x - s * 0.1, y + s * 2]], col("string"), 0.8);
+      break;
+    case "balloon":
+      box("oval", x, y, s * 0.8, s, col("body"), true);
+      line([[x, y + s / 2], [x + s * 0.1, y + s], [x - s * 0.1, y + s * 1.5]], col("string"), 0.8);
+      break;
+    case "rainbow":
+      ["red", "orange", "yellow", "green", "blue", "purple"].forEach(function (rc, i) {
+        var r = s - i * 3.2, pts = [];
+        for (var j = 0; j <= 24; j++) { var an = Math.PI + j / 24 * Math.PI; pts.push([x + r * Math.cos(an), y + 8 + r * 0.8 * Math.sin(an)]); }
+        line(pts, rc, 3.2);
+      });
+      break;
+    case "heart": box("heart", x, y, s, s, col("body"), true); break;
+    case "ball": box("circle", x, y - s / 2, s, s, col("body"), true); break;
+    case "apple": box("circle", x, y, s, s, col("body"), true); line([[x, y - s / 2], [x + s * 0.1, y - s * 0.8]], col("stem"), 1.6); break;
+    case "boat":
+      box("rectangle", x, y - s * 0.1, s * 1.4, s * 0.3, col("body"), true);
+      box("upline", x, y - s * 0.6, 0, s * 0.8, "black", false, 1.6);
+      box("triangle", x + s * 0.22, y - s * 0.6, s * 0.4, s * 0.6, col("sail"), true);
+      break;
+    case "fish":
+      box("oval", x, y, s, s * 0.55, col("body"), true);
+      box("triangle", x - s * 0.62, y, s * 0.35, s * 0.4, col("body"), true);
+      break;
+    case "butterfly":
+      box("oval", x - s * 0.3, y, s * 0.55, s * 0.75, col("wings"), true); box("oval", x + s * 0.3, y, s * 0.55, s * 0.75, col("wings"), true);
+      box("upline", x, y, 0, s * 0.8, col("body"), false, 1.6);
+      break;
+    case "face":
+      box("circle", x, y, s, s, col("body"), true);
+      box("circle", x - s * 0.18, y - s * 0.12, s * 0.1, s * 0.1, "black", true); box("circle", x + s * 0.18, y - s * 0.12, s * 0.1, s * 0.1, "black", true);
+      var sm = []; for (var q = 0; q <= 12; q++) { var aq = Math.PI * 0.15 + q / 12 * Math.PI * 0.7; sm.push([x + Math.cos(aq) * s * 0.28, y + Math.sin(aq) * s * 0.28]); }
+      line(sm, "black", 1.6);
+      break;
+    case "circle": case "square": case "triangle": case "diamond":
+      box(name, x, y, s, s, col("body"), true); break;
+  }
+  made.forEach(function (it) { it.group = g; it.groupName = article(((wish.color && name !== "rainbow") ? colorName(wish.color) + " " : "") + (name === "face" ? "smiley face" : name)); });
+  return made;
+}
+function drawLayer(p, wish, g) {
+  var c = wish.color || THINGS[wish.thing].parts.body, made = [];
+  if (wish.thing === "grass") made.push(addBox(p, "rectangle", 50, 90, 100, 20, c, true));
+  else if (wish.thing === "sky") made.push(addBox(p, "rectangle", 50, 15, 100, 30, c, true));
+  else if (wish.thing === "road") made.push(addBox(p, "rectangle", 50, 92, 100, 12, c, true));
+  else if (wish.thing === "water") {
+    made.push(addBox(p, "rectangle", 50, 90, 100, 20, c, true));
+    for (var r = 0; r < 2; r++) { var pts = []; for (var i = 0; i <= 40; i++) pts.push([i * 2.5, 84 + r * 7 + Math.sin(i * 0.9) * 1.5]); var st = { id: p.next++, type: "stroke", color: "white", width: 0.8, points: pts }; p.items.push(st); made.push(st); }
+  }
+  made.forEach(function (it) { it.group = g; it.groupName = wish.thing === "grass" ? "grass" : wish.thing === "sky" ? "the sky" : wish.thing === "road" ? "a road" : "water"; });
+  return made;
+}
+// Draw what the words describe on the picture. Returns what was drawn and what was not understood.
+function drawFromWords(p, text) {
+  var wish = readWish(text), drawn = [];
+  if (wish.page) p.page = wish.page;
+  var layers = wish.things.filter(function (w) { return THINGS[w.thing].layer; });
+  var rest = wish.things.filter(function (w) { return !THINGS[w.thing].layer; });
+  var hasWater = layers.some(function (w) { return w.thing === "water"; });
+  var groundY = layers.some(function (w) { return w.thing === "grass" || w.thing === "road"; }) || hasWater ? 82 : 86;
+  layers.forEach(function (w) { var g = "g" + p.next; drawLayer(p, w, g); drawn.push(THINGS[w.thing].layer === "sky" ? "the sky" : w.thing); });
+  // things that stand on the ground go in a row, left to right, in the order you said them
+  var ground = [], sky = [], water = [], free = [], back = [];
+  rest.forEach(function (w) { for (var i = 0; i < w.count; i++) { var z = THINGS[w.thing].zone || "fixed"; ({ ground: ground, sky: sky, water: water, free: free, back: back })[z] ? ({ ground: ground, sky: sky, water: water, free: free, back: back })[z].push(w) : free.push(w); } });
+  function spread(list, y0, from, to) { return list.map(function (w, i) { return [from + (to - from) * (i + 0.5) / list.length, y0]; }); }
+  var spots = new Map();
+  spread(back, groundY, 10, 90).forEach(function (s, i) { spots.set(back[i], spots.get(back[i]) || []); spots.get(back[i]).push(s); });
+  spread(ground, groundY, 8, 92).forEach(function (s, i) { spots.set(ground[i], spots.get(ground[i]) || []); spots.get(ground[i]).push(s); });
+  spread(sky, 14, 8, 70).forEach(function (s, i) { s[1] = 12 + (i % 2) * 10; spots.set(sky[i], spots.get(sky[i]) || []); spots.get(sky[i]).push(s); });
+  spread(water, 90, 15, 85).forEach(function (s, i) { s[1] = water[i].thing === "boat" ? 83 : 92; spots.set(water[i], spots.get(water[i]) || []); spots.get(water[i]).push(s); });
+  spread(free, 50, 15, 85).forEach(function (s, i) { spots.set(free[i], spots.get(free[i]) || []); spots.get(free[i]).push(s); });
+  var order = back.concat(rest.filter(function (w) { return back.indexOf(w) < 0; }));
+  var seen = new Set();
+  order.forEach(function (w) {
+    if (seen.has(w)) return; seen.add(w);
+    var list = spots.get(w) || [], fixed = THINGS[w.thing].at;
+    for (var i = 0; i < w.count; i++) {
+      var pos = w.at ? [w.at[0] + (i - (w.count - 1) / 2) * 14, w.at[1] + (THINGS[w.thing].zone === "ground" ? 15 : 0)] : fixed ? [fixed[0] - i * 15, fixed[1]] : (list[i] || [50, 50]);
+      var s = (THINGS[w.thing].size || 20) * w.scale * (THINGS[w.thing].zone === "ground" && ground.length > 4 ? 0.8 : 1);
+      drawThing(p, w, clamp(pos[0]), clamp(pos[1]), s, "g" + p.next);
+    }
+    drawn.push((w.count > 1 ? w.count + " " : "") + (w.color ? colorName(w.color) + " " : "") + (w.thing === "face" ? "smiley face" : w.thing) + (w.count > 1 && !/s$/.test(w.thing) ? (w.thing === "fish" ? "" : w.thing === "butterfly" ? "" : "s") : ""));
+  });
+  drawn = drawn.map(function (d) { return d.replace(/^1 /, "").replace(/butterfly$/, "butterfly").replace(/(\d+ .*?)butterfly$/, "$1butterflies"); });
+  p.changed = Date.now();
+  return { drawn: drawn, unknown: wish.unknown, page: wish.page };
+}
+function drawItWords(res) {
+  var out = res.drawn.length ? "I drew " + joinWords(res.drawn) + "." : "I could not find anything to draw in those words.";
+  if (res.page) out += " The page is " + colorName(res.page) + ".";
+  if (res.unknown.length) out += " I don't know how to draw: " + joinWords(res.unknown) + ". Try words like house, tree, sun, flower, person, dog, cat, car, star, heart, rainbow, grass, sky or water.";
+  return out;
+}
+var DRAWABLE = Object.keys(THINGS);
+
+// ---- Painting: the same steps for the screen, picture files and wallpapers -------------------------
+// Returns a list of { op: "path", pts, color, fill, width, closed } and { op: "text", ... } in page units.
+function paintOps(p) {
+  var ops = [];
+  p.items.forEach(function (it) {
+    if (it.type === "text") { ops.push({ op: "text", text: it.text, x: it.x, y: it.y, size: it.size, color: colorHex(it.color) }); return; }
+    if (it.type === "stroke") {
+      if (it.points.length === 1) ops.push({ op: "dot", x: it.points[0][0], y: it.points[0][1], r: Math.max(0.8, it.width), color: colorHex(it.color) });
+      else if (it.fill && canColorIn(it)) ops.push({ op: "path", pts: it.points, color: colorHex(it.fillColor || it.color), edge: colorHex(it.color), fill: true, width: it.width, closed: true });
+      else ops.push({ op: "path", pts: it.points, color: colorHex(it.color), fill: false, width: it.width, closed: false });
+      return;
+    }
+    var pts = outline(it), closed = it.kind !== "line" && it.kind !== "upline";
+    // a white thing on a white page still shows its edge
+    var inner = it.fill && it.fillColor ? it.fillColor : it.color;
+    var edge = it.fill && inner === it.color && (it.color === p.page || it.color === "white") ? "#8a8f98" : colorHex(it.color);
+    ops.push({ op: "path", pts: pts, color: colorHex(inner), edge: edge, fill: it.fill && closed, width: it.width, closed: closed });
+  });
+  return ops;
+}
+// Where the page goes in a picture of w by h pixels: the page is square and centered.
+function fitPage(w, h) { var s = Math.min(w, h) / PAGE; return { scale: s, x: (w - PAGE * s) / 2, y: (h - PAGE * s) / 2 }; }
