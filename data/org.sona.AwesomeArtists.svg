@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Awesome Artists! icon: a page with a sun, a house and a pencil. Original. Copyright (C) 2026 Carol and Josh (jhdrummer3). AGPL-3.0. -->
+  <rect width="256" height="256" rx="48" fill="#2e5aac"/>
+  <rect x="36" y="40" width="160" height="176" rx="10" fill="#ffffff"/>
+  <circle cx="160" cy="80" r="20" fill="#f5cc0f"/>
+  <rect x="64" y="132" width="56" height="52" fill="#f07c16"/>
+  <path d="M56 134 L92 100 L128 134 Z" fill="#d0202a"/>
+  <rect x="84" y="156" width="14" height="28" fill="#8a5a2b"/>
+  <rect x="36" y="196" width="160" height="20" fill="#2a9d3a"/>
+  <g transform="rotate(40 200 150)">
+    <rect x="186" y="70" width="28" height="120" rx="4" fill="#f5a524"/>
+    <path d="M186 190 L214 190 L200 222 Z" fill="#f3d9b1"/>
+    <path d="M195 210 L205 210 L200 222 Z" fill="#14213d"/>
+    <rect x="186" y="62" width="28" height="14" rx="4" fill="#f27ab8"/>
+  </g>
+</svg>
