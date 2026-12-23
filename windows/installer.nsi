@@ -6,11 +6,11 @@ OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Awesome Artists"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-!define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SonaDrawing"
+!define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AwesomeArtists"
 !define MUI_ICON "${SRC}/resources/app/icon.ico"
-!insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE-SONA-DRAWING.txt"
+!insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE-AWESOME-ARTISTS.txt"
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\SonaDrawing.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\AwesomeArtists.exe"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -19,8 +19,8 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${SRC}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Awesome Artists.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
-  CreateShortcut "$DESKTOP\Awesome Artists.lnk" "$INSTDIR\SonaDrawing.exe" "" "$INSTDIR\resources\app\icon.ico"
+  CreateShortcut "$SMPROGRAMS\Awesome Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
+  CreateShortcut "$DESKTOP\Awesome Artists.lnk" "$INSTDIR\AwesomeArtists.exe" "" "$INSTDIR\resources\app\icon.ico"
   WriteRegStr HKCU "${UKEY}" "DisplayName" "Awesome Artists!"
   WriteRegStr HKCU "${UKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

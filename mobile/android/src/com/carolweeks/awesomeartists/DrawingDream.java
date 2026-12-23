@@ -3,7 +3,7 @@
  * Use in my screen saver, one after another, every 12 seconds.
  * Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
  */
-package com.carolweeks.sonadrawing;
+package com.carolweeks.awesomeartists;
 
 import android.graphics.BitmapFactory;
 import android.graphics.Color;

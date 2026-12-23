@@ -12,16 +12,16 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const APP_ID = "org.sona.Drawing";
+const APP_ID = "org.sona.AwesomeArtists";
 const NAME = "Awesome Artists!";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
-const WWW = GLib.getenv("SONA_DRAWING_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
-const SILENT = !!GLib.getenv("SONA_DRAWING_SILENT");   // tests: no speech, no sound
+const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
+const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords })");
 
-const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-drawing"]);
+const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-artists"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
 const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Artists"]);
 const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
@@ -99,7 +99,7 @@ class Speaker {
 class Effects {
   constructor(settings) {
     this.settings = settings; this.playing = new Set();
-    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "sona-drawing", "sounds-" + NS.VERSION]);
+    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "awesome-artists", "sounds-" + NS.VERSION]);
     this.ok = Gst !== null && Gst.ElementFactory.find("playbin") !== null && !SILENT;
     this.maker = null;
     if (this.ok) { try { this.maker = Gio.Subprocess.new(["gjs", GLib.build_filenamev([HERE, "makesounds.js"]), this.dir, WWW], Gio.SubprocessFlags.NONE); } catch (e) { this.maker = null; } }
@@ -786,6 +786,6 @@ let main = null;
 app.connect("activate", () => {
   if (main) { main.win.present(); return; }
   main = new Win(app);
-  if (GLib.getenv("SONA_DRAWING_SELFTEST")) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { try { selfTest(main); } catch (e) { print("SELFTEST FAILED " + e + "\n" + e.stack); main.quit(); } return false; });
+  if (GLib.getenv("AWESOME_ARTISTS_SELFTEST")) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { try { selfTest(main); } catch (e) { print("SELFTEST FAILED " + e + "\n" + e.stack); main.quit(); } return false; });
 });
 app.run([System.programInvocationName].concat(ARGV));

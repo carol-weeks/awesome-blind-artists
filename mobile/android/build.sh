@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build Awesome Artists! for Android: cd mobile/android && nix-shell sdk.nix --run ./build.sh
-# Makes build/SonaDrawing.apk with the app from ../www, signed with release.keystore.
+# Makes build/AwesomeArtists.apk with the app from ../www, signed with release.keystore.
+# The key inside release.keystore is still named "sonadrawing" (its first name); that is fine.
 # Keep release.keystore and its password file safe (they are not in git):
 # phones only accept updates signed with the same key.
 set -euo pipefail
@@ -31,6 +32,6 @@ if [ ! -f release.keystore ]; then
     -dname "CN=Awesome Artists" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks release.keystore --ks-key-alias sonadrawing \
-  --ks-pass file:release.keystore.password --out build/SonaDrawing.apk build/aligned.apk
-"$BT/apksigner" verify build/SonaDrawing.apk
-echo "Built build/SonaDrawing.apk"
+  --ks-pass file:release.keystore.password --out build/AwesomeArtists.apk build/aligned.apk
+"$BT/apksigner" verify build/AwesomeArtists.apk
+echo "Built build/AwesomeArtists.apk"

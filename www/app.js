@@ -6,7 +6,7 @@
 const NAME = "Awesome Artists!";
 const $ = id => document.getElementById(id);
 const native = window.AppNative || null;
-const KEY = "sonadrawing";
+const KEY = "awesomeartists";
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.users) return v; } catch (e) { /* none yet */ } return { last: null, users: {} }; }
 const P = load();
 function persist() { if (!user) return; try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { say("Could not save. The storage for this app may be full.", true); } }
