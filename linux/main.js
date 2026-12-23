@@ -19,7 +19,7 @@ const WWW = GLib.getenv("SONA_DRAWING_WWW") || GLib.build_filenamev([HERE, "..",
 const SILENT = !!GLib.getenv("SONA_DRAWING_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap })");
+  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-drawing"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
@@ -522,11 +522,18 @@ class Win {
   }
   // ---- the coloring book: the arrow keys go from part to part, a letter colors the part
   bookListPage() {
-    const btns = NS.BOOK.map(bp => this.button(bp.title, () => { this.pic = NS.newBookPicture(bp.id); this.hist = new NS.History(); this.bookAt = 0; this.coloringPage(); }, bp.about, bp.title + ". " + bp.about));
-    const list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }); for (const b of btns) { b.get_child().set_xalign(0); list.pack_start(b, false, false, 0); }
+    const num = Gtk.CheckButton.new_with_mnemonic("Color by _number"); num.set_active(!!this.byNumber); this.name(num, "Color by number");
+    num.connect("toggled", () => { this.byNumber = num.get_active(); this.say(this.byNumber ? "Color by number is on. Every part gets a number, and every number is a color." : "Color by number is off. Color it your own way.", true); });
+    const widgets = [];
+    for (const g of NS.BOOK_GROUPS) {
+      widgets.push(this.label(g, "heading", true));
+      const list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
+      for (const bp of NS.bookGroup(g)) { const b = this.button(bp.title, () => { this.pic = NS.newBookPicture(bp.id, !!this.byNumber); this.hist = new NS.History(); this.bookAt = 0; this.coloringPage(); }, bp.about, bp.title + ". " + bp.about); b.get_child().set_xalign(0); list.pack_start(b, false, false, 0); }
+      widgets.push(list);
+    }
     this.back = () => this.homePage();
-    this.page("book", "Coloring book", [this.label("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), list, this.button("_Back", () => this.homePage(), "Escape")], btns[0]);
-    this.say("Coloring book. " + NS.BOOK.length + " pictures. " + NS.BOOK.map(b => b.title).join(", ") + ".", true);
+    this.page("book", "Coloring book", [this.label("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), num, ...widgets, this.button("_Back", () => this.homePage(), "Escape")], num);
+    this.say("Coloring book. " + NS.BOOK.length + " pictures in " + NS.BOOK_GROUPS.length + " groups: " + NS.joinWords(NS.BOOK_GROUPS) + ". First, the Color by number check box, " + (this.byNumber ? "on" : "off") + ". Then Tab to the pictures.", true);
   }
   coloringPage(note) {
     const bp = NS.bookPage(this.pic.book), parts = NS.bookParts(this.pic);
@@ -546,6 +553,11 @@ class Win {
     const side = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6, width_request: 330 });
     const grid = new Gtk.Grid({ row_spacing: 4, column_spacing: 4, column_homogeneous: true });
     NS.COLOR_KEYS.forEach((ck, i) => grid.attach(this.button(NS.colorOf(ck[1])[1] + " (" + ck[0].toUpperCase() + ")", () => this.paintPart(ck[1]), "Colors the part you are on"), i % 2, Math.floor(i / 2), 1, 1));
+    if (this.pic.byNumber) {
+      const ng = new Gtk.Grid({ row_spacing: 4, column_spacing: 4, column_homogeneous: true });
+      (this.pic.legend || []).forEach((c, i) => ng.attach(this.button((i + 1) + ": " + NS.colorOf(c)[1], () => this.paintPart(c), "Press " + (i + 1)), i % 2, Math.floor(i / 2), 1, 1));
+      side.pack_start(this.label("Numbers", "heading"), false, false, 0); side.pack_start(ng, false, false, 0);
+    }
     side.pack_start(this.label("Colors", "heading"), false, false, 0); side.pack_start(grid, false, false, 0);
     for (const b of [this.button("_Previous part", () => this.movePart(-1), "Up arrow"), this.button("_Next part", () => this.movePart(1), "Down arrow"), this.button("Next part not colored", () => this.nextBlank(), "U"),
       this.button("Say this part again", () => this.say(NS.partWords(this.pic, this.bookAt), true), "Space"), this.button("Take the color off", () => this.unpaint(), "Backspace"),
@@ -557,7 +569,8 @@ class Win {
       this.button("_Save", () => this.savePic(true)), this.button("_Back to the coloring book", leave, "Escape")])], area);
     this.updateWhere();
     if (note) { this.say(note + " " + NS.partWords(this.pic, this.bookAt), true); return; }
-    this.say(this.pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. Press C to hear all the color keys. " + NS.partWords(this.pic, this.bookAt), true);
+    const how = this.pic.byNumber ? "Color by number: " + NS.legendWords(this.pic) + ". Press a part's number to color it, or a letter for any color. " : "";
+    this.say(this.pic.title + ". " + (bp ? bp.about : "") + " " + parts.length + " parts. Up and down arrows go from part to part, and a letter colors it, like R for red. " + how + "Press C to hear all the color keys. " + NS.partWords(this.pic, this.bookAt), true);
   }
   paintBook(w, cr) {
     const W = w.get_allocated_width(), H = w.get_allocated_height();
@@ -587,7 +600,7 @@ class Win {
     if (ctrl && (name === "z" || name === "Z")) { if (shift) this.bookRedo(); else this.bookUndo(); return true; }
     if (ctrl && (name === "y" || name === "Y")) { this.bookRedo(); return true; }
     if (ctrl) return false;
-    const n = NS.bookParts(this.pic).length, keys = () => this.say("Color keys: " + NS.COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + NS.colorName(ck[1])).join(", ") + ".", true);
+    const n = NS.bookParts(this.pic).length, keys = () => this.say((this.pic.byNumber ? "Numbers: " + NS.legendWords(this.pic) + ". " : "") + "Color keys: " + NS.COLOR_KEYS.map(ck => ck[0].toUpperCase() + " " + NS.colorName(ck[1])).join(", ") + ".", true);
     const act = {
       Down: () => this.movePart(1), Right: () => this.movePart(1), Up: () => this.movePart(-1), Left: () => this.movePart(-1), KP_Down: () => this.movePart(1), KP_Up: () => this.movePart(-1),
       Home: () => this.goPart(0), End: () => this.goPart(n - 1), space: () => this.say(NS.partWords(this.pic, this.bookAt), true), Return: () => this.say(NS.partWords(this.pic, this.bookAt), true),
@@ -595,7 +608,12 @@ class Win {
       Escape: () => this.back()
     }[name];
     if (act) { act(); return true; }
-    if (/^(KP_)?[1-9]$/.test(name)) { this.goPart(+name.slice(-1) - 1); return true; }
+    if (/^(KP_)?[1-9]$/.test(name)) {
+      const d = +name.slice(-1);
+      if (!this.pic.byNumber) { this.goPart(d - 1); return true; }
+      const c = NS.numberColor(this.pic, d); if (!c) { this.fx.play("wrong"); this.say("There is no number " + d + " in this picture. The numbers are: " + NS.legendWords(this.pic) + ".", true); return true; }
+      this.paintPart(c); return true;
+    }
     const col = name.length === 1 ? NS.colorForKey(name) : null;
     if (col) { this.paintPart(col); return true; }
     return false;
@@ -747,6 +765,13 @@ function selfTest(w) {
   w.donePage(); if (w.pageId !== "done" || w.status.get_text().indexOf("Here is your picture. Your coloring page, A Cat") !== 0) return fail("coloring done: " + w.status.get_text());
   w.back(); if (w.pageId !== "coloring") return fail("back to coloring");
   key("Escape"); if (w.pageId !== "book") return fail("Escape to the book");
+  // color by number
+  w.byNumber = true; w.bookListPage(); w.pic = NS.newBookPicture("frog", true); w.hist = new NS.History(); w.bookAt = 0; w.coloringPage();
+  if (w.status.get_text().indexOf("Color by number: 1 is blue, 2 is green") < 0) return fail("by number intro: " + w.status.get_text());
+  key("1"); if (w.status.get_text() !== "The pond is blue now. That's the right color for number 1!") return fail("number key: " + w.status.get_text());
+  key("Down"); key("KP_9"); if (w.status.get_text().indexOf("There is no number 9") !== 0) return fail("no number 9: " + w.status.get_text());
+  key("y"); if (w.status.get_text() !== "The lily pad is yellow now. Number 2 is green, but you can keep your color.") return fail("wrong color allowed: " + w.status.get_text());
+  w.byNumber = false;
   w.pic = drawn;
   w.donePage(); if (w.pageId !== "done") return fail("done page");
   const path = w.exportPng(w.pic); if (!path || !GLib.file_test(path, GLib.FileTest.EXISTS)) return fail("picture file");

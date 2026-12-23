@@ -4,7 +4,7 @@
 const { GLib } = imports.gi;
 const HERE = GLib.path_get_dirname(imports.system.programPath || imports.system.programInvocationName);
 const read = p => new TextDecoder().decode(GLib.file_get_contents(GLib.build_filenamev([HERE, p]))[1]);
-const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, describeBook})");
+const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, describeBook, BOOK_GROUPS, bookGroup, legendWords, numberColor, colorOf})");
 let n = 0, bad = 0;
 function ok(c, msg) { n++; if (!c) { bad++; print("FAILED: " + msg); } }
 const P = NS.newPicture;
@@ -106,7 +106,7 @@ p.page = "black"; ok(NS.paintOps(p).pop().color === NS.colorHex("white"), "black
 ok(/off the picture/.test(NS.signPicture(p, "", "bottomright", "black")) && p.signature === null && !/signed/.test(NS.describeText(p)), "take it off");
 ok(NS.fixPicture({ items: [], signature: { text: "" } }).signature === null && NS.fixPicture({ items: [] }).signature === null, "old pictures have no signature");
 // the coloring book
-ok(NS.BOOK.length >= 12 && new Set(NS.BOOK.map(b => b.id)).size === NS.BOOK.length, "coloring book pages: " + NS.BOOK.length);
+ok(NS.BOOK.length >= 40 && new Set(NS.BOOK.map(b => b.id)).size === NS.BOOK.length, "coloring book pages: " + NS.BOOK.length);
 for (const bp of NS.BOOK) {
   const bk = NS.newBookPicture(bp.id), parts = NS.bookParts(bk);
   ok(bk.book === bp.id && bk.title === bp.title && parts.length === bp.parts.length && parts.length >= 8, bp.id + " has its parts");
@@ -120,7 +120,28 @@ for (const bp of NS.BOOK) {
     ok(hit, bp.id + ": " + x.label + " can be touched");
   });
   ok(NS.paintOps(bk).length === parts.length && NS.paintOps(bk).every(o => !o.fill), bp.id + " starts as outlines");
+  // color by number
+  const cols = (bp.nums || "").split(/\s+/);
+  ok(cols.length === parts.length && cols.every(c => NS.colorOf(c)[0] === c), bp.id + ": a color for every part (" + cols.length + " for " + parts.length + ")");
+  ok(NS.BOOK_GROUPS.indexOf(bp.group) >= 0, bp.id + " is in a group");
+  const bn = NS.newBookPicture(bp.id, true), bparts = NS.bookParts(bn);
+  ok(bn.byNumber && bn.legend.length >= 2 && bn.legend.length <= 9 && bparts.every(x => x.num >= 1 && x.num <= bn.legend.length && NS.numberColor(bn, x.num) === x.target), bp.id + ": numbers 1 to " + bn.legend.length);
+  ok(bparts.every((x, k) => NS.partAt(bn, x.spot[0], x.spot[1]) === k), bp.id + ": each number is printed inside its own part");
+  ok(NS.paintOps(bn).filter(o => o.op === "text").length === bparts.length, bp.id + ": every number is printed");
 }
+ok(NS.BOOK_GROUPS.every(g => NS.bookGroup(g).length >= 2) && NS.bookGroup("Animals").length >= 15, "groups: " + NS.BOOK_GROUPS.map(g => g + " " + NS.bookGroup(g).length).join(", "));
+let bn = NS.newBookPicture("house", true);
+ok(bn.title === "A House by number" && NS.legendWords(bn) === "1 is light blue, 2 is green, 3 is yellow, 4 is brown, 5 is red, 6 is orange", NS.legendWords(bn));
+ok(NS.partWords(bn, 4) === "Part 5 of 9: the roof, a big triangle on top of the house. Number 5, red. Not colored yet.", NS.partWords(bn, 4));
+ok(NS.colorPart(bn, 4, "red") === "The roof is red now. That's the right color for number 5!", "right color");
+ok(/Colored red, the right color\.$/.test(NS.partWords(bn, 4)), NS.partWords(bn, 4));
+ok(NS.colorPart(bn, 0, "purple") === "The sky is purple now. Number 1 is light blue, but you can keep your color.", "wrong color is allowed");
+ok(NS.paintOps(bn).filter(o => o.op === "text").length === 7, "numbers go away when colored");
+let bnd = NS.describeText(bn);
+ok(/Color by number: 1 is light blue, 2 is green.*\. 1 of 9 parts have their number's color\./.test(bnd), bnd.slice(0, 400));
+NS.bookParts(bn).forEach((x, i) => NS.colorPart(bn, i, x.target)); ok(/Every number is right!/.test(NS.describeText(bn)), "all right");
+ok(!/Number/.test(NS.partWords(NS.newBookPicture("house"), 4)), "no numbers in the plain coloring book");
+
 let bk = NS.newBookPicture("house");
 ok(NS.partWords(bk, 4) === "Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet.", NS.partWords(bk, 4));
 ok(NS.bookParts(bk)[NS.partAt(bk, 45, 40)].label === "the roof" && NS.bookParts(bk)[NS.partAt(bk, 45, 72)].label === "the door" && NS.bookParts(bk)[NS.partAt(bk, 10, 10)].label === "the sky", "touching finds the part");

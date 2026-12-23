@@ -425,6 +425,7 @@ var HELP_TEXT = [
   "Coloring: every color has its own key. Hold Shift and press it: Shift+R red, Shift+O orange, Shift+Y yellow, Shift+G green, Shift+L light green, Shift+B blue, Shift+S light blue, like the sky, Shift+P purple, Shift+I pink, Shift+N brown, Shift+A gray, Shift+K black, Shift+W white. Then you are asked where you want the color: the thing at the pen first, then the whole page, your pen, and every other thing in your picture. Up and down arrows go through the choices, Enter picks one, or press its number. A shape or a closed shape you drew is colored in and keeps its outline; a line or words change color. The Color in button does the same with a touch or a mouse.",
   "Your signature: N signs your drawing, or press Sign my drawing. Type your signature, choose a corner and a color, then press Sign it. You can also choose to sign every drawing for you when you press I'm done. Erasing and coloring never touch your signature, and the description says it is signed.",
   "The coloring book: on the home page, press Coloring book and choose a picture, like a house, a cat or a rocket. Each picture is made of parts, like the roof, the door and the sun, and you hear a description of the picture first. The arrow keys go from part to part, and each part says where it is and its color. Then just press a letter to color that part: R red, O orange, Y yellow, G green, L light green, B blue, S light blue, P purple, I pink, N brown, A gray, K black, W white. U goes to the next part that is not colored yet. Space says the part again. Backspace takes the color off. C says the color keys. D describes your picture. Control+Z undoes. With a touch screen, touch a part, then a color button. Your coloring pages are kept in My drawings, and you can sign them too.",
+  "Color by number: in the coloring book, tick Color by number before you choose a picture. Every part then has a number, and every number stands for a color, like 1 is light blue and 2 is green. Each part tells you its number and color. Press the number to color the part with that color, or a letter for any color you like. C says the numbers and the color keys. The numbers are printed on the parts that are not colored yet, and the description tells you how many parts have their number's color. There are pictures of animals, things that go, food and treats, nature, places, and fun things.",
   "Wallpaper and screen saver: when you are done, or in My drawings, Use as my wallpaper puts your picture on your desktop or phone, and Use in my screen saver adds it to your screen saver's pictures. In a web browser or on an iPhone, Save as a picture file, then choose it in your wallpaper settings.",
   "Your drawings are kept in My drawings, for each person."
 ].join("\n\n");
@@ -717,6 +718,10 @@ function paintOps(p) {
     var edge = it.fill && inner === it.color && (it.color === p.page || it.color === "white") ? "#8a8f98" : colorHex(it.color);
     ops.push({ op: "path", pts: pts, color: colorHex(inner), edge: edge, fill: it.fill && closed, width: it.width, closed: closed });
   });
+  if (p.byNumber) p.items.forEach(function (it) {
+    if (!it.label || !it.num || it.fill || !it.spot) return;
+    ops.push({ op: "text", text: String(it.num), x: it.spot[0], y: it.spot[1], size: Math.max(2.2, Math.min(5, Math.min(it.w || 5, it.h || 5) * 0.45)), color: "#555555" });
+  });
   if (p.signature) {
     var sb = signatureBox(p.signature), sc = p.signature.color === p.page ? (p.page === "black" ? "white" : "black") : p.signature.color;
     var light = { white: 1, yellow: 1, lightgreen: 1, lightblue: 1, pink: 1 }[sc];
@@ -879,9 +884,9 @@ var BOOK = [
 ];
 function bookPage(id) { for (var i = 0; i < BOOK.length; i++) if (BOOK[i].id === id) return BOOK[i]; return null; }
 // A new coloring page: every part is a black outline, not colored yet.
-function newBookPicture(id) {
+function newBookPicture(id, byNumber) {
   var bp = bookPage(id) || BOOK[0], p = newPicture(bp.title);
-  p.book = bp.id;
+  p.book = bp.id; if (byNumber) { p.byNumber = true; p.title = bp.title + " by number"; }
   bp.parts.forEach(function (sp) {
     var it;
     if (sp[2] === "poly") {
@@ -892,14 +897,34 @@ function newBookPicture(id) {
     } else it = addBox(p, sp[2], sp[3], sp[4], sp[5], sp[6], "black", false, 0.7);
     it.label = sp[0]; it.where = sp[1];
   });
+  // color by number: each part's color and number, and a spot inside it to print the number on
+  var targets = bp.nums ? bp.nums.split(/\s+/) : [], legend = [];
+  bookParts(p).forEach(function (it, k) {
+    var c = targets[k]; if (!c) return;
+    if (legend.indexOf(c) < 0) legend.push(c);
+    it.target = c; it.num = legend.indexOf(c) + 1;
+  });
+  p.legend = legend;
+  var parts = bookParts(p), best = parts.map(function () { return null; });
+  for (var gx = 1; gx < 100; gx += 1) for (var gy = 1; gy < 100; gy += 1) {
+    var k = partAt(p, gx, gy); if (k < 0) continue;
+    var it = parts[k], d = Math.hypot(gx - it.x, gy - it.y);
+    if (!best[k] || d < best[k][2]) best[k] = [gx, gy, d];
+  }
+  parts.forEach(function (it, k) { it.spot = best[k] ? [best[k][0], best[k][1]] : [it.x, it.y]; });
   return p;
 }
+function legendWords(p) { return (p.legend || []).map(function (c, i) { return (i + 1) + " is " + colorName(c); }).join(", "); }
+function numberColor(p, n) { return (p.legend || [])[n - 1] || null; }
 function bookParts(p) { return p.items.filter(function (it) { return it.label; }); }
 function partColorWords(it) { return it.fill && it.fillColor ? colorName(it.fillColor) : "not colored yet"; }
 // What a part is, where, and its color: "Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet."
 function partWords(p, i) {
   var parts = bookParts(p), it = parts[i]; if (!it) return "";
-  return "Part " + (i + 1) + " of " + parts.length + ": " + it.label + ", " + it.where + ". " + cap(partColorWords(it)) + ".";
+  var num = p.byNumber && it.num ? "Number " + it.num + ", " + colorName(it.target) + ". " : "";
+  var now = cap(partColorWords(it)) + ".";
+  if (p.byNumber && it.fill && it.fillColor && it.target) now = it.fillColor === it.target ? "Colored " + colorName(it.fillColor) + ", the right color." : "Colored " + colorName(it.fillColor) + ".";
+  return "Part " + (i + 1) + " of " + parts.length + ": " + it.label + ", " + it.where + ". " + num + now;
 }
 // The part under a spot: the top-most part whose outline holds it.
 function partAt(p, x, y) {
@@ -916,7 +941,9 @@ function colorPart(p, i, color) {
   var it = bookParts(p)[i]; if (!it) return "";
   it.fill = true; it.fillColor = color; p.changed = Date.now();
   var left = bookParts(p).filter(function (x) { return !x.fill; }).length;
-  return cap(it.label) + " is " + colorName(color) + " now." + (left ? "" : " Every part is colored. Press D to hear your picture, or I'm done.");
+  var check = "";
+  if (p.byNumber && it.target) check = color === it.target ? " That's the right color for number " + it.num + "!" : " Number " + it.num + " is " + colorName(it.target) + ", but you can keep your color.";
+  return cap(it.label) + " is " + colorName(color) + " now." + check + (left ? "" : " Every part is colored. Press D to hear your picture, or I'm done.");
 }
 function uncolorPart(p, i) {
   var it = bookParts(p)[i]; if (!it) return "";
@@ -935,7 +962,448 @@ function describeBook(p) {
   var count = {}; done.forEach(function (it) { var c = colorName(it.fillColor); count[c] = (count[c] || 0) + 1; });
   var cols = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; });
   if (cols.length) out.push("Colors: " + joinWords(cols) + ".");
+  if (p.byNumber) {
+    var right = parts.filter(function (it) { return it.fill && it.fillColor === it.target; }).length;
+    out.push("Color by number: " + legendWords(p) + ". " + right + " of " + parts.length + " parts have their number's color" + (right === parts.length ? ". Every number is right!" : "."));
+  }
   if (p.signature) out.push(signatureWords(p));
   var lines = parts.map(function (it) { return cap(it.label) + ", " + it.where + ": " + partColorWords(it) + "."; });
   return { summary: out.join(" "), lines: lines };
 }
+
+// ---- More coloring book pages, groups, and color by number ------------------------------------------
+// Points around part of an oval, from angle a0 to a1 in degrees (0 is right, 90 is down).
+// With center, it makes a slice like a pie piece.
+function arcPts(cx, cy, rx, ry, a0, a1, center) {
+  var pts = center ? [[cx, cy]] : [], n = Math.max(6, Math.round(Math.abs(a1 - a0) / 7.5)), i, a;
+  for (i = 0; i <= n; i++) { a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; pts.push([Math.round((cx + rx * Math.cos(a)) * 10) / 10, Math.round((cy + ry * Math.sin(a)) * 10) / 10]); }
+  return pts;
+}
+var MORE_BOOK = [
+  { id: "dog", group: "Animals", title: "A Dog", about: "A friendly dog standing on the ground and facing left, with a floppy ear, a collar, four legs and a wagging tail.",
+    nums: "lightblue green brown brown brown brown brown brown red brown brown black black", parts: [
+    ["the background", "the whole page behind the dog", "rectangle", 50, 50, 100, 100],
+    ["the ground", "along the bottom of the page", "rectangle", 50, 94, 100, 12],
+    ["the tail", "sticking up from the dog's back, on the right", "poly", [[70, 58], [82, 42], [86, 45], [73, 62]]],
+    ["the back right leg", "the leg at the far right", "rectangle", 68, 80, 6, 14],
+    ["the back left leg", "next to the far right leg", "rectangle", 60, 80, 6, 14],
+    ["the front right leg", "under the front of the body", "rectangle", 46, 80, 6, 14],
+    ["the front left leg", "the leg at the front, on the left", "rectangle", 38, 80, 6, 14],
+    ["the body", "the long oval in the middle", "oval", 54, 66, 40, 24],
+    ["the collar", "around the neck, between the head and the body", "rectangle", 38, 56, 6, 10],
+    ["the head", "the circle on the left, above the front legs", "circle", 30, 46, 24, 22],
+    ["the ear", "a long floppy ear on the side of the head", "oval", 37, 47, 8, 16],
+    ["the eye", "on the head, near the front", "circle", 26, 42, 4, 4],
+    ["the nose", "at the very front of the head, on the left", "oval", 19, 49, 6, 4]] },
+  { id: "bird", group: "Animals", title: "A Bird", about: "A little round bird sitting on a branch and facing left, with a pointed beak, a wing, a tail and two thin legs. The sun shines in the corner.",
+    nums: "lightblue yellow brown blue orange blue blue orange orange black", parts: [
+    ["the sky", "the whole page behind the bird", "rectangle", 50, 50, 100, 100],
+    ["the sun", "in the top right corner", "circle", 85, 15, 12, 12],
+    ["the branch", "the long branch the bird sits on, below it", "rectangle", 50, 73, 84, 4],
+    ["the tail", "pointing out to the right of the body", "poly", [[62, 54], [80, 48], [78, 62]]],
+    ["the body", "the round body in the middle", "oval", 50, 56, 30, 22],
+    ["the wing", "on the side of the body", "oval", 55, 56, 16, 10],
+    ["the head", "the circle on the top left of the body", "circle", 36, 44, 16, 16],
+    ["the left leg", "a thin leg standing on the branch", "rectangle", 46, 69, 2, 5],
+    ["the beak", "pointing to the left from the head", "poly", [[29, 42], [20, 45], [29, 48]]],
+    ["the eye", "on the head", "circle", 34, 42, 3, 3]] },
+  { id: "owl", group: "Animals", title: "An Owl", about: "A round owl sitting on a branch at night, with two pointed ear tufts, two big round eyes, a little beak, two wings and a light belly. The moon is in the sky.",
+    nums: "blue yellow brown brown brown brown brown brown yellow white white black black orange orange orange", parts: [
+    ["the night sky", "the whole page behind the owl", "rectangle", 50, 50, 100, 100],
+    ["the moon", "in the top right corner", "circle", 84, 15, 14, 14],
+    ["the branch", "under the owl, across the page", "rectangle", 50, 84, 90, 5],
+    ["the left ear tuft", "pointing up on the top left of the owl", "poly", [[35, 40], [37, 24], [45, 36]]],
+    ["the right ear tuft", "pointing up on the top right of the owl", "poly", [[65, 40], [63, 24], [55, 36]]],
+    ["the body", "the big oval that is the owl", "oval", 50, 56, 36, 46],
+    ["the left wing", "on the left side of the body", "oval", 33, 60, 10, 28],
+    ["the right wing", "on the right side of the body", "oval", 67, 60, 10, 28],
+    ["the belly", "the light oval on the front of the body", "oval", 50, 66, 20, 22],
+    ["the left eye", "a big circle on the left of the face", "circle", 43, 44, 11, 11],
+    ["the right eye", "a big circle on the right of the face", "circle", 57, 44, 11, 11],
+    ["the left pupil", "in the middle of the left eye", "circle", 43, 44, 4, 4],
+    ["the right pupil", "in the middle of the right eye", "circle", 57, 44, 4, 4],
+    ["the beak", "a little triangle between the eyes", "poly", [[47, 50], [53, 50], [50, 55]]],
+    ["the left foot", "holding on to the branch, on the left", "oval", 44, 82, 7, 4],
+    ["the right foot", "holding on to the branch, on the right", "oval", 56, 82, 7, 4]] },
+  { id: "turtle", group: "Animals", title: "A Turtle", about: "A turtle walking to the right on the ground, with a round shell with three spots, a head with an eye, two legs and a little tail.",
+    nums: "lightblue brown lightgreen lightgreen lightgreen lightgreen green brown brown brown black", parts: [
+    ["the background", "the whole page behind the turtle", "rectangle", 50, 50, 100, 100],
+    ["the ground", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the back leg", "under the shell on the left", "oval", 34, 74, 9, 12],
+    ["the front leg", "under the shell on the right", "oval", 66, 74, 9, 12],
+    ["the tail", "a little point on the left end", "poly", [[24, 62], [14, 67], [24, 68]]],
+    ["the head", "on the right, peeking out of the shell", "circle", 82, 60, 14, 14],
+    ["the shell", "the big round shell on the turtle's back", "oval", 50, 58, 46, 32],
+    ["the left spot", "on the shell, up on the left", "circle", 41, 52, 9, 9],
+    ["the right spot", "on the shell, up on the right", "circle", 59, 52, 9, 9],
+    ["the middle spot", "on the shell, lower down in the middle", "circle", 50, 64, 9, 9],
+    ["the eye", "on the turtle's head", "circle", 85, 57, 3, 3]] },
+  { id: "elephant", group: "Animals", title: "An Elephant", about: "A big elephant facing left, with a long trunk curling down, a large ear, three strong legs you can see, and a thin tail.",
+    nums: "lightblue green gray gray gray gray gray gray gray pink black", parts: [
+    ["the background", "the whole page behind the elephant", "rectangle", 50, 50, 100, 100],
+    ["the ground", "along the bottom of the page", "rectangle", 50, 94, 100, 12],
+    ["the tail", "hanging down on the right end", "poly", [[77, 54], [86, 66], [84, 68], [75, 57]]],
+    ["the back leg", "the leg on the right", "rectangle", 68, 80, 9, 16],
+    ["the middle leg", "the leg in the middle", "rectangle", 55, 80, 9, 16],
+    ["the front leg", "the leg on the left, under the head", "rectangle", 42, 80, 9, 16],
+    ["the body", "the big oval in the middle", "oval", 57, 58, 44, 32],
+    ["the head", "the big circle on the left", "circle", 32, 46, 28, 26],
+    ["the trunk", "hanging down from the front of the head", "poly", [[20, 50], [26, 52], [25, 70], [21, 80], [15, 78], [19, 70]]],
+    ["the ear", "the large floppy ear on the side of the head", "oval", 42, 47, 16, 22],
+    ["the eye", "on the head, near the trunk", "circle", 27, 42, 3, 3]] },
+  { id: "pig", group: "Animals", title: "A Pig", about: "A happy pig facing left, with pointed ears, a round snout with two nostrils, four short legs and a curly tail, standing in mud.",
+    nums: "lightblue brown pink pink pink pink pink pink pink pink pink pink black black black", parts: [
+    ["the background", "the whole page behind the pig", "rectangle", 50, 50, 100, 100],
+    ["the mud", "along the bottom of the page", "rectangle", 50, 93, 100, 14],
+    ["the curly tail", "on the right end of the pig", "poly", [[72, 52], [80, 45], [85, 49], [81, 53], [77, 51], [75, 56]]],
+    ["the back right leg", "the leg at the far right", "rectangle", 66, 77, 7, 12],
+    ["the back left leg", "next to the far right leg", "rectangle", 57, 77, 7, 12],
+    ["the front right leg", "under the front of the body", "rectangle", 44, 77, 7, 12],
+    ["the front left leg", "the leg at the front, on the left", "rectangle", 35, 77, 7, 12],
+    ["the body", "the big round body in the middle", "oval", 52, 58, 46, 30],
+    ["the left ear", "a pointed ear on top of the head, on the left", "poly", [[19, 40], [21, 28], [28, 37]]],
+    ["the right ear", "a pointed ear on top of the head, on the right", "poly", [[31, 37], [37, 28], [39, 40]]],
+    ["the head", "the circle on the left", "circle", 29, 48, 26, 24],
+    ["the snout", "the round nose at the front of the face", "oval", 21, 53, 11, 8],
+    ["the left nostril", "on the snout, on the left", "circle", 19, 53, 2.5, 2.5],
+    ["the right nostril", "on the snout, on the right", "circle", 23, 53, 2.5, 2.5],
+    ["the eye", "on the head, above the snout", "circle", 28, 44, 3, 3]] },
+  { id: "bunny", group: "Animals", title: "A Bunny", about: "A bunny sitting in the grass and looking at you, with two long ears, a round head, a pink nose, big feet and a fluffy tail.",
+    nums: "lightblue green white pink white pink white white white white white black black pink", parts: [
+    ["the sky", "behind the bunny", "rectangle", 50, 40, 100, 80],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the left ear", "a long ear standing up on the left", "oval", 42, 22, 9, 28],
+    ["the inside of the left ear", "the middle of the left ear", "oval", 42, 22, 4, 18],
+    ["the right ear", "a long ear standing up on the right", "oval", 56, 22, 9, 28],
+    ["the inside of the right ear", "the middle of the right ear", "oval", 56, 22, 4, 18],
+    ["the body", "the round body under the head", "oval", 50, 66, 32, 30],
+    ["the fluffy tail", "a little round tail on the right side", "circle", 67, 74, 9, 9],
+    ["the left foot", "a big foot at the bottom left", "oval", 40, 82, 13, 6],
+    ["the right foot", "a big foot at the bottom right", "oval", 60, 82, 13, 6],
+    ["the head", "the round head on top of the body", "circle", 49, 40, 24, 22],
+    ["the left eye", "on the left of the face", "circle", 45, 38, 3, 3],
+    ["the right eye", "on the right of the face", "circle", 53, 38, 3, 3],
+    ["the nose", "a little triangle in the middle of the face", "poly", [[47, 43], [51, 43], [49, 46]]]] },
+  { id: "frog", group: "Animals", title: "A Frog", about: "A frog sitting on a big lily pad in a pond, with two bulging eyes on top of its head, strong back legs and two front feet.",
+    nums: "blue green lightgreen lightgreen lightgreen lightgreen lightgreen lightgreen lightgreen black black", parts: [
+    ["the pond", "the water behind everything", "rectangle", 50, 50, 100, 100],
+    ["the lily pad", "the big flat leaf the frog sits on", "oval", 50, 74, 64, 22],
+    ["the left back leg", "folded on the left side", "oval", 32, 68, 16, 10],
+    ["the right back leg", "folded on the right side", "oval", 68, 68, 16, 10],
+    ["the body", "the frog's wide body in the middle", "oval", 50, 62, 34, 24],
+    ["the left front foot", "at the front, on the left", "oval", 42, 75, 7, 6],
+    ["the right front foot", "at the front, on the right", "oval", 58, 75, 7, 6],
+    ["the left eye", "a round bump on top of the head, on the left", "circle", 41, 48, 12, 12],
+    ["the right eye", "a round bump on top of the head, on the right", "circle", 59, 48, 12, 12],
+    ["the left pupil", "in the middle of the left eye", "circle", 41, 48, 5, 5],
+    ["the right pupil", "in the middle of the right eye", "circle", 59, 48, 5, 5]] },
+  { id: "lion", group: "Animals", title: "A Lion", about: "A lion sitting and looking at you, with a big fluffy mane around its face, round ears, a muzzle and nose, two paws and a tail with a tuft on the end.",
+    nums: "lightblue yellow orange yellow orange brown yellow yellow white brown black black yellow yellow", parts: [
+    ["the background", "the whole page behind the lion", "rectangle", 50, 50, 100, 100],
+    ["the tail", "curving out to the right of the body", "poly", [[66, 80], [82, 70], [84, 73], [68, 84]]],
+    ["the tail's tuft", "the fluffy end of the tail", "circle", 85, 70, 7, 7],
+    ["the body", "the lion's body, under the mane", "oval", 50, 76, 36, 26],
+    ["the mane", "the big fluffy circle around the face", "circle", 50, 40, 46, 44],
+    ["the left ear", "a round ear on the mane, on the left", "circle", 38, 26, 8, 8],
+    ["the right ear", "a round ear on the mane, on the right", "circle", 62, 26, 8, 8],
+    ["the face", "the circle in the middle of the mane", "circle", 50, 40, 28, 28],
+    ["the muzzle", "the oval at the bottom of the face", "oval", 50, 48, 14, 8],
+    ["the nose", "a triangle on top of the muzzle", "poly", [[47, 42], [53, 42], [50, 46]]],
+    ["the left eye", "on the left of the face", "circle", 45, 36, 3, 3],
+    ["the right eye", "on the right of the face", "circle", 55, 36, 3, 3],
+    ["the left paw", "at the bottom, on the left", "oval", 42, 88, 10, 6],
+    ["the right paw", "at the bottom, on the right", "oval", 58, 88, 10, 6]] },
+  { id: "ladybug", group: "Animals", title: "A Ladybug", about: "A ladybug crawling on a big green leaf, with two round wing covers, five spots, a black head and two feelers.",
+    nums: "lightblue green black black black red red black black black black black", parts: [
+    ["the background", "the whole page behind the leaf", "rectangle", 50, 50, 100, 100],
+    ["the leaf", "the big leaf under the ladybug", "oval", 50, 56, 84, 64],
+    ["the left feeler", "going up and left from the head", "poly", [[47, 28], [40, 17], [42, 16], [49, 27]]],
+    ["the right feeler", "going up and right from the head", "poly", [[53, 28], [60, 17], [58, 16], [51, 27]]],
+    ["the head", "the round head at the top", "circle", 50, 34, 16, 14],
+    ["the left wing cover", "the left half of the ladybug's round back", "poly", arcPts(50, 58, 20, 20, 90, 270)],
+    ["the right wing cover", "the right half of the ladybug's round back", "poly", arcPts(50, 58, 20, 20, 270, 450)],
+    ["the top left spot", "on the left wing cover, near the top", "circle", 42, 52, 7, 7],
+    ["the top right spot", "on the right wing cover, near the top", "circle", 58, 52, 7, 7],
+    ["the bottom left spot", "on the left wing cover, lower down", "circle", 41, 65, 7, 7],
+    ["the bottom right spot", "on the right wing cover, lower down", "circle", 59, 65, 7, 7],
+    ["the bottom spot", "at the bottom, where the wing covers meet", "circle", 50, 73, 5, 5]] },
+  { id: "duck", group: "Animals", title: "A Duck", about: "A duck swimming on a pond and facing left, with an orange beak, a round head, a wing on its side and a pointed tail. The sun is out.",
+    nums: "lightblue blue yellow yellow yellow yellow yellow orange black", parts: [
+    ["the sky", "behind everything at the top", "rectangle", 50, 32, 100, 64],
+    ["the pond", "the water across the bottom of the page", "rectangle", 50, 82, 100, 36],
+    ["the sun", "in the top right corner", "circle", 86, 14, 12, 12],
+    ["the tail", "pointing up on the right end of the duck", "poly", [[68, 60], [80, 52], [77, 64]]],
+    ["the body", "the big oval floating on the water", "oval", 52, 64, 40, 22],
+    ["the wing", "on the side of the body", "oval", 58, 62, 18, 10],
+    ["the head", "the circle above the front of the body", "circle", 34, 46, 16, 16],
+    ["the beak", "pointing to the left from the head", "poly", [[27, 45], [16, 48], [27, 51]]],
+    ["the eye", "on the head", "circle", 33, 43, 3, 3]] },
+  { id: "snail", group: "Animals", title: "A Snail", about: "A snail sliding along the ground to the left, carrying a round swirly shell on its back. It has two feelers with little eyes on the ends.",
+    nums: "lightblue brown gray gray gray black black orange yellow orange gray", parts: [
+    ["the background", "the whole page behind the snail", "rectangle", 50, 50, 100, 100],
+    ["the ground", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the left feeler", "going up from the head, on the left", "poly", [[15, 66], [11, 54], [13, 53], [17, 65]]],
+    ["the right feeler", "going up from the head, on the right", "poly", [[19, 65], [21, 53], [23, 54], [21, 66]]],
+    ["the snail's body", "the long body along the ground", "oval", 48, 79, 64, 10],
+    ["the left eye", "on the end of the left feeler", "circle", 12, 52, 4, 4],
+    ["the right eye", "on the end of the right feeler", "circle", 22, 52, 4, 4],
+    ["the shell", "the big round shell on the snail's back", "circle", 54, 58, 38, 36],
+    ["the shell's middle ring", "inside the shell", "circle", 54, 58, 20, 20],
+    ["the center of the shell", "the very middle of the swirl", "circle", 54, 58, 8, 8],
+    ["the head", "at the left end of the body", "circle", 18, 71, 12, 12]] },
+  { id: "penguin", group: "Animals", title: "A Penguin", about: "A penguin standing on the ice and looking at you, with a white belly, two flippers, an orange beak and two orange feet.",
+    nums: "lightblue white black white black black black black orange orange orange", parts: [
+    ["the sky", "behind the penguin", "rectangle", 50, 42, 100, 84],
+    ["the ice", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the body", "the big oval that is the penguin", "oval", 50, 56, 34, 52],
+    ["the belly", "the white oval on the front", "oval", 50, 62, 22, 38],
+    ["the left flipper", "on the left side of the body", "oval", 33, 60, 8, 26],
+    ["the right flipper", "on the right side of the body", "oval", 67, 60, 8, 26],
+    ["the left eye", "on the left of the face", "circle", 45, 38, 4, 4],
+    ["the right eye", "on the right of the face", "circle", 55, 38, 4, 4],
+    ["the beak", "a triangle between the eyes, pointing down", "poly", [[47, 43], [53, 43], [50, 48]]],
+    ["the left foot", "at the bottom, on the left", "oval", 44, 84, 11, 4],
+    ["the right foot", "at the bottom, on the right", "oval", 56, 84, 11, 4]] },
+  { id: "whale", group: "Animals", title: "A Whale", about: "A big whale swimming to the left in the sea, blowing a spout of water out of the top of its head. It has a tail, a flipper and a light belly.",
+    nums: "blue lightblue lightblue yellow blue blue lightblue blue black", parts: [
+    ["the sea", "the whole page behind the whale", "rectangle", 50, 50, 100, 100],
+    ["the water spout", "spraying up from the top of the whale's head", "poly", [[29, 46], [24, 30], [29, 35], [32, 26], [35, 35], [40, 30], [35, 46]]],
+    ["the sky", "a strip of sky across the top of the page", "rectangle", 50, 8, 100, 16],
+    ["the sun", "in the sky, at the top right", "circle", 86, 9, 10, 10],
+    ["the tail", "the big tail on the right end", "poly", [[70, 58], [88, 44], [85, 59], [90, 74], [72, 64]]],
+    ["the whale's body", "the long oval in the middle", "oval", 46, 60, 56, 30],
+    ["the belly", "the light part along the bottom of the whale", "oval", 44, 69, 40, 10],
+    ["the flipper", "under the body, near the middle", "poly", [[44, 70], [54, 80], [40, 76]]],
+    ["the eye", "near the front of the whale", "circle", 28, 57, 4, 4]] },
+  { id: "bee", group: "Animals", title: "A Bee", about: "A buzzing bee flying to the left, with a round striped body, two see-through wings, a round head with an eye, two feelers and a stinger.",
+    nums: "lightblue white white black yellow black black black yellow black black", parts: [
+    ["the sky", "the whole page behind the bee", "rectangle", 50, 50, 100, 100],
+    ["the left wing", "on top of the body, on the left", "oval", 46, 40, 14, 18],
+    ["the right wing", "on top of the body, on the right", "oval", 59, 40, 14, 18],
+    ["the stinger", "a point on the right end of the body", "poly", [[69, 54], [78, 56], [69, 58]]],
+    ["the body", "the round body in the middle", "oval", 52, 56, 36, 22],
+    ["the first stripe", "across the body, near the middle", "oval", 48, 56, 5, 20],
+    ["the second stripe", "across the body, on the right", "oval", 58, 56, 5, 18],
+    ["the left feeler", "going up from the head", "poly", [[29, 50], [24, 38], [26, 37], [31, 49]]],
+    ["the head", "the circle on the left end of the body", "circle", 32, 56, 14, 14],
+    ["the right feeler", "the second feeler going up from the head", "poly", [[33, 50], [36, 38], [38, 39], [35, 50]]],
+    ["the eye", "on the bee's head", "circle", 29, 55, 3, 3]] },
+  // things that go
+  { id: "car", group: "Things that go", title: "A Car", about: "A little car driving to the right along a road, with a roof, two windows, two wheels with hubcaps and a headlight.",
+    nums: "lightblue gray red red lightblue lightblue black black white white yellow", parts: [
+    ["the sky", "behind the car", "rectangle", 50, 38, 100, 76],
+    ["the road", "along the bottom of the page", "rectangle", 50, 88, 100, 24],
+    ["the roof", "the top of the car, above the body", "poly", [[30, 56], [37, 42], [63, 42], [72, 56]]],
+    ["the car's body", "the long bottom part of the car", "rectangle", 50, 64, 64, 18],
+    ["the back window", "in the roof, on the left", "poly", [[35, 55], [40, 45], [49, 45], [49, 55]]],
+    ["the front window", "in the roof, on the right", "poly", [[51, 55], [51, 45], [61, 45], [67, 55]]],
+    ["the back wheel", "under the car on the left", "circle", 32, 74, 14, 14],
+    ["the front wheel", "under the car on the right", "circle", 68, 74, 14, 14],
+    ["the back hubcap", "in the middle of the back wheel", "circle", 32, 74, 6, 6],
+    ["the front hubcap", "in the middle of the front wheel", "circle", 68, 74, 6, 6],
+    ["the headlight", "at the front of the car, on the right", "circle", 79, 61, 4, 4]] },
+  { id: "train", group: "Things that go", title: "A Train", about: "A steam train going to the left along the track, with a chimney puffing two clouds of smoke, a cab with a window, three wheels and a pointed front.",
+    nums: "lightblue green brown red blue lightblue black gray white white black black black", parts: [
+    ["the sky", "behind the train", "rectangle", 50, 40, 100, 80],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the track", "the rail the train runs on", "rectangle", 50, 83, 100, 3],
+    ["the cab", "the tall part at the back of the train, on the right", "rectangle", 64, 56, 18, 32],
+    ["the boiler", "the long round part at the front", "rectangle", 38, 62, 32, 20],
+    ["the cab's window", "near the top of the cab", "square", 64, 49, 8, 8],
+    ["the chimney", "sticking up from the front of the boiler", "rectangle", 30, 46, 6, 12],
+    ["the cowcatcher", "the pointed part at the very front, on the left", "poly", [[22, 66], [22, 75], [13, 75]]],
+    ["the small smoke cloud", "just above the chimney", "oval", 30, 33, 12, 8],
+    ["the big smoke cloud", "higher up, above the small one", "oval", 39, 21, 15, 9],
+    ["the front wheel", "under the boiler, on the left", "circle", 30, 76, 12, 12],
+    ["the middle wheel", "under the boiler, on the right", "circle", 46, 76, 12, 12],
+    ["the back wheel", "under the cab", "circle", 64, 76, 12, 12]] },
+  { id: "airplane", group: "Things that go", title: "An Airplane", about: "An airplane flying to the left through the sky, with two wings, a tail fin, three round windows, and two clouds below it.",
+    nums: "lightblue white white red red white red lightblue lightblue lightblue", parts: [
+    ["the sky", "the whole page behind the airplane", "rectangle", 50, 50, 100, 100],
+    ["the left cloud", "low down on the left", "oval", 22, 82, 26, 10],
+    ["the right cloud", "low down on the right", "oval", 76, 88, 24, 9],
+    ["the top wing", "sticking up from the middle of the airplane", "poly", [[44, 49], [58, 49], [48, 24], [40, 24]]],
+    ["the tail fin", "sticking up at the back, on the right", "poly", [[74, 46], [80, 30], [86, 30], [85, 48]]],
+    ["the airplane's body", "the long oval in the middle", "oval", 50, 50, 66, 14],
+    ["the bottom wing", "sticking down from the middle of the airplane", "poly", [[44, 52], [58, 52], [48, 76], [40, 76]]],
+    ["the front window", "on the body, near the front", "circle", 32, 48, 4, 4],
+    ["the middle window", "on the body, in the middle", "circle", 62, 48, 4, 4],
+    ["the back window", "on the body, near the back", "circle", 70, 48, 4, 4]] },
+  { id: "hotairballoon", group: "Things that go", title: "A Hot Air Balloon", about: "A big striped hot air balloon floating in the sky, with a basket hanging under it on two ropes, over green hills, with a cloud and the sun.",
+    nums: "lightblue green yellow white red yellow brown brown brown", parts: [
+    ["the sky", "behind everything", "rectangle", 50, 42, 100, 84],
+    ["the hills", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the sun", "in the top left corner", "circle", 14, 14, 12, 12],
+    ["the cloud", "on the right of the sky", "oval", 82, 30, 22, 9],
+    ["the balloon", "the big round balloon", "oval", 50, 34, 44, 46],
+    ["the stripe", "the stripe down the middle of the balloon", "oval", 50, 34, 16, 46],
+    ["the left rope", "from the balloon down to the basket, on the left", "poly", [[37, 53], [44, 76], [46, 76], [39.5, 52]]],
+    ["the right rope", "from the balloon down to the basket, on the right", "poly", [[63, 53], [56, 76], [54, 76], [60.5, 52]]],
+    ["the basket", "hanging under the balloon", "rectangle", 50, 81, 16, 10]] },
+  // food and treats
+  { id: "icecream", group: "Food and treats", title: "An Ice Cream Cone", about: "An ice cream cone with two round scoops on top, a drip running down, and a cherry on the very top.",
+    nums: "lightblue orange pink brown pink yellow blue green red", parts: [
+    ["the background", "the whole page behind the ice cream", "rectangle", 50, 50, 100, 100],
+    ["the cone", "the pointed cone at the bottom", "poly", [[35, 54], [65, 54], [50, 94]]],
+    ["the bottom scoop", "the big scoop sitting on the cone", "circle", 50, 46, 32, 26],
+    ["the top scoop", "the smaller scoop on top", "circle", 50, 27, 26, 22],
+    ["the drip", "running down the cone from the bottom scoop", "poly", [[56, 56], [60, 56], [59, 66], [57, 66]]],
+    ["the top sprinkle", "on the top scoop, on the left", "oval", 44, 24, 3, 5],
+    ["the middle sprinkle", "on the top scoop, on the right", "oval", 56, 30, 3, 5],
+    ["the bottom sprinkle", "on the bottom scoop, on the left", "oval", 41, 47, 3, 5],
+    ["the cherry", "on the very top", "circle", 50, 13, 8, 8]] },
+  { id: "cupcake", group: "Food and treats", title: "A Cupcake", about: "A cupcake in a paper wrapper, with a big swirl of frosting, a smaller swirl on top and a cherry, sitting on a plate.",
+    nums: "yellow brown white purple pink yellow blue pink red", parts: [
+    ["the background", "the whole page behind the cupcake", "rectangle", 50, 50, 100, 100],
+    ["the table", "along the bottom of the page", "rectangle", 50, 94, 100, 12],
+    ["the plate", "the flat oval under the cupcake", "oval", 50, 87, 64, 7],
+    ["the wrapper", "the paper cup at the bottom", "poly", [[31, 58], [69, 58], [63, 86], [37, 86]]],
+    ["the frosting", "the big swirl on top of the wrapper", "oval", 50, 52, 44, 22],
+    ["the left sprinkle", "on the frosting, on the left", "oval", 36, 54, 3, 5],
+    ["the right sprinkle", "on the frosting, on the right", "oval", 64, 54, 3, 5],
+    ["the top swirl", "the smaller swirl of frosting on top", "oval", 50, 39, 26, 14],
+    ["the cherry", "on the very top", "circle", 50, 29, 8, 8]] },
+  // nature
+  { id: "mushroom", group: "Nature", title: "A Mushroom", about: "A big mushroom growing in the grass, with a round cap covered in four spots and a thick stem.",
+    nums: "lightblue green white red white white white white", parts: [
+    ["the sky", "behind the mushroom", "rectangle", 50, 42, 100, 84],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the stem", "the thick stem under the cap", "rectangle", 50, 70, 20, 30],
+    ["the cap", "the big rounded top of the mushroom", "poly", arcPts(50, 56, 38, 30, 180, 360)],
+    ["the left spot", "on the cap, on the left", "circle", 32, 46, 8, 8],
+    ["the middle spot", "on the cap, near the top", "circle", 50, 38, 10, 10],
+    ["the right spot", "on the cap, on the right", "circle", 68, 46, 8, 8],
+    ["the low spot", "on the cap, lower down in the middle", "circle", 50, 51, 6, 6]] },
+  { id: "umbrella", group: "Nature", title: "An Umbrella in the Rain", about: "An open umbrella with four colored panels and a long handle, standing in a puddle while raindrops fall around it.",
+    nums: "gray red yellow red yellow brown blue lightblue lightblue lightblue lightblue", parts: [
+    ["the sky", "the whole page behind the umbrella", "rectangle", 50, 50, 100, 100],
+    ["the left panel", "the panel on the far left of the umbrella", "poly", arcPts(50, 50, 38, 34, 180, 225, true)],
+    ["the left middle panel", "the panel next to it, toward the top", "poly", arcPts(50, 50, 38, 34, 225, 270, true)],
+    ["the right middle panel", "the panel on the right, toward the top", "poly", arcPts(50, 50, 38, 34, 270, 315, true)],
+    ["the right panel", "the panel on the far right of the umbrella", "poly", arcPts(50, 50, 38, 34, 315, 360, true)],
+    ["the handle", "the long handle going down from the umbrella", "rectangle", 50, 69, 3, 38],
+    ["the puddle", "the water on the ground, under the umbrella", "oval", 50, 91, 44, 7],
+    ["the top left raindrop", "falling on the top left", "oval", 12, 14, 4, 6],
+    ["the top right raindrop", "falling on the top right", "oval", 88, 12, 4, 6],
+    ["the bottom left raindrop", "falling on the bottom left", "oval", 18, 70, 4, 6],
+    ["the bottom right raindrop", "falling on the bottom right", "oval", 82, 72, 4, 6]] },
+  { id: "kite", group: "Nature", title: "A Kite", about: "A diamond kite flying high in the sky, made of four triangles, with a long string down to the grass and two bows on its string.",
+    nums: "lightblue green yellow red blue yellow red white purple purple", parts: [
+    ["the sky", "behind everything", "rectangle", 50, 44, 100, 88],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 94, 100, 12],
+    ["the sun", "in the top right corner", "circle", 86, 14, 12, 12],
+    ["the top left piece", "the triangle at the top left of the kite", "poly", [[50, 10], [36, 32], [50, 32]]],
+    ["the top right piece", "the triangle at the top right of the kite", "poly", [[50, 10], [64, 32], [50, 32]]],
+    ["the bottom left piece", "the triangle at the bottom left of the kite", "poly", [[36, 32], [50, 58], [50, 32]]],
+    ["the bottom right piece", "the triangle at the bottom right of the kite", "poly", [[64, 32], [50, 58], [50, 32]]],
+    ["the string", "going down from the kite to the grass", "poly", [[49, 58], [18, 88], [21, 88], [51, 59]]],
+    ["the top bow", "a little bow on the string, near the kite", "diamond", 42, 67, 7, 7],
+    ["the bottom bow", "a little bow lower on the string", "diamond", 31, 78, 7, 7]] },
+  // places
+  { id: "castle", group: "Places", title: "A Castle", about: "A castle with two tall towers with pointed roofs, a wall between them with three blocks on top, a door, and a window in each tower.",
+    nums: "lightblue green gray gray gray blue blue gray gray gray brown black black", parts: [
+    ["the sky", "behind the castle", "rectangle", 50, 42, 100, 84],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 92, 100, 16],
+    ["the left tower", "the tall tower on the left", "rectangle", 26, 56, 16, 44],
+    ["the right tower", "the tall tower on the right", "rectangle", 74, 56, 16, 44],
+    ["the wall", "the wall between the towers", "rectangle", 50, 62, 32, 32],
+    ["the left roof", "the pointed roof on the left tower", "triangle", 26, 26, 20, 16],
+    ["the right roof", "the pointed roof on the right tower", "triangle", 74, 26, 20, 16],
+    ["the left block", "on top of the wall, on the left", "square", 40, 43, 6, 6],
+    ["the middle block", "on top of the wall, in the middle", "square", 50, 43, 6, 6],
+    ["the right block", "on top of the wall, on the right", "square", 60, 43, 6, 6],
+    ["the door", "in the middle of the wall, at the bottom", "rectangle", 50, 70, 12, 16],
+    ["the left window", "on the left tower", "square", 26, 46, 6, 6],
+    ["the right window", "on the right tower", "square", 74, 46, 6, 6]] },
+  { id: "lighthouse", group: "Places", title: "A Lighthouse", about: "A tall striped lighthouse standing on a rock in the sea, with a lamp room and a pointed roof on top, shining a beam of light to the right.",
+    nums: "lightblue blue gray white yellow red yellow red red brown", parts: [
+    ["the sky", "behind everything", "rectangle", 50, 40, 100, 80],
+    ["the sea", "the water across the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the rock", "the rock the lighthouse stands on", "poly", [[28, 92], [72, 92], [64, 78], [36, 78]]],
+    ["the tower", "the tall tower of the lighthouse", "poly", [[40, 78], [60, 78], [56, 30], [44, 30]]],
+    ["the light beam", "shining out to the right from the lamp", "poly", [[58, 22], [92, 12], [92, 34]]],
+    ["the stripe", "a band around the middle of the tower", "poly", [[41.5, 60], [58.5, 60], [57.7, 50], [42.3, 50]]],
+    ["the lamp room", "the room with the light, on top of the tower", "rectangle", 50, 24, 16, 12],
+    ["the roof", "the pointed roof on top", "triangle", 50, 12, 20, 12],
+    ["the top stripe", "a band near the top of the tower", "poly", [[43.2, 40], [56.8, 40], [56.4, 34], [43.6, 34]]],
+    ["the door", "at the bottom of the tower", "rectangle", 50, 72, 6, 10]] },
+  // fun things
+  { id: "balloons", group: "Fun and play", title: "Three Balloons", about: "Three balloons floating up into the sky, tied with three strings to a little present at the bottom.",
+    nums: "lightblue red yellow blue gray gray gray green", parts: [
+    ["the sky", "the whole page behind the balloons", "rectangle", 50, 50, 100, 100],
+    ["the left balloon", "on the left", "oval", 32, 30, 20, 26],
+    ["the middle balloon", "in the middle, the highest one", "oval", 51, 23, 20, 26],
+    ["the right balloon", "on the right", "oval", 69, 34, 20, 26],
+    ["the left string", "from the left balloon down to the present", "poly", [[31, 43], [48, 82], [50, 82], [33.5, 43]]],
+    ["the middle string", "from the middle balloon straight down", "poly", [[50, 36], [49.2, 82], [51.2, 82], [52, 36]]],
+    ["the right string", "from the right balloon down to the present", "poly", [[68, 47], [51, 82], [53, 82], [70.5, 47]]],
+    ["the present", "the little box at the bottom holding the strings", "rectangle", 50, 88, 16, 12]] },
+  { id: "robot", group: "Fun and play", title: "A Robot", about: "A friendly robot standing and looking at you, with a square head, an antenna, round eyes, a mouth, two buttons and a heart on its chest, two arms and two legs.",
+    nums: "lightblue gray red gray gray gray gray gray blue blue yellow yellow red", parts: [
+    ["the background", "the whole page behind the robot", "rectangle", 50, 50, 100, 100],
+    ["the antenna", "a thin pole on top of the head", "rectangle", 50, 14, 2, 8],
+    ["the antenna ball", "the ball on top of the antenna", "circle", 50, 9, 5, 5],
+    ["the left arm", "on the left side of the body", "rectangle", 24, 56, 8, 24],
+    ["the right arm", "on the right side of the body", "rectangle", 76, 56, 8, 24],
+    ["the left leg", "at the bottom, on the left", "rectangle", 42, 82, 8, 16],
+    ["the right leg", "at the bottom, on the right", "rectangle", 58, 82, 8, 16],
+    ["the neck", "between the head and the body", "rectangle", 50, 40, 8, 4],
+    ["the head", "the square head at the top", "rectangle", 50, 28, 28, 20],
+    ["the body", "the big square body in the middle", "rectangle", 50, 58, 40, 32],
+    ["the left eye", "on the head, on the left", "circle", 43, 26, 6, 6],
+    ["the right eye", "on the head, on the right", "circle", 57, 26, 6, 6],
+    ["the heart", "on the robot's chest", "heart", 50, 64, 10, 10]] },
+  { id: "tent", group: "Fun and play", title: "A Tent at Night", about: "A camping tent on the grass at night, with an open door, a campfire burning in front of it, the moon and two stars.",
+    nums: "blue green white yellow yellow orange black brown red", parts: [
+    ["the night sky", "behind everything", "rectangle", 50, 40, 100, 80],
+    ["the grass", "along the bottom of the page", "rectangle", 50, 90, 100, 20],
+    ["the moon", "in the top left corner", "circle", 15, 15, 12, 12],
+    ["the big star", "near the top right", "star", 80, 14, 9, 9],
+    ["the small star", "near the top, in the middle", "star", 55, 10, 6, 6],
+    ["the tent", "the big triangle tent", "triangle", 42, 62, 52, 40],
+    ["the tent door", "the dark opening in the middle of the tent", "triangle", 42, 70, 16, 24],
+    ["the logs", "the wood of the campfire, in front of the tent on the right", "rectangle", 80, 80, 14, 4],
+    ["the fire", "the flames on top of the logs", "poly", [[74, 78], [86, 78], [84, 70], [82, 74], [80, 64], [78, 74], [76, 70]]]] },
+  { id: "present", group: "Fun and play", title: "A Present", about: "A wrapped present with a lid, a ribbon going down and across, and a bow with two loops on top.",
+    nums: "lightblue blue blue red red pink pink red", parts: [
+    ["the background", "the whole page behind the present", "rectangle", 50, 50, 100, 100],
+    ["the box", "the big box", "rectangle", 50, 66, 52, 40],
+    ["the lid", "the top of the box", "rectangle", 50, 42, 58, 10],
+    ["the ribbon going down", "the ribbon going down the middle of the box", "rectangle", 50, 66, 8, 40],
+    ["the ribbon going across", "the ribbon going across the box", "rectangle", 50, 66, 52, 7],
+    ["the left loop", "the left loop of the bow, on top", "oval", 40, 31, 16, 10],
+    ["the right loop", "the right loop of the bow, on top", "oval", 60, 31, 16, 10],
+    ["the knot", "the middle of the bow", "circle", 50, 32, 7, 7]] },
+  { id: "crown", group: "Fun and play", title: "A Crown", about: "A royal crown with five points, a jewel on each of the three tallest points, and a band with three jewels along the bottom.",
+    nums: "purple yellow yellow red blue red green red green", parts: [
+    ["the background", "the whole page behind the crown", "rectangle", 50, 50, 100, 100],
+    ["the crown", "the crown with its five points", "poly", [[20, 70], [20, 34], [32, 50], [41, 28], [50, 48], [59, 28], [68, 50], [80, 34], [80, 70]]],
+    ["the band", "along the bottom of the crown", "rectangle", 50, 72, 64, 10],
+    ["the left jewel", "on the top of the left point", "circle", 20, 32, 6, 6],
+    ["the middle jewel", "between the two tall points, in the middle", "diamond", 50, 54, 7, 9],
+    ["the right jewel", "on the top of the right point", "circle", 80, 32, 6, 6],
+    ["the band's left jewel", "on the band, on the left", "circle", 34, 72, 6, 6],
+    ["the band's middle jewel", "on the band, in the middle", "circle", 50, 72, 6, 6],
+    ["the band's right jewel", "on the band, on the right", "circle", 66, 72, 6, 6]] }
+];
+// groups and colors for the first twelve pages
+(function () {
+  var extra = {
+    house: ["Places", "lightblue green yellow brown red orange brown lightblue lightblue"],
+    cat: ["Animals", "lightblue orange orange orange orange orange green green pink"],
+    fish: ["Animals", "blue yellow green orange orange orange black white white"],
+    flower: ["Nature", "lightblue green green green pink pink pink pink pink pink yellow"],
+    butterfly: ["Animals", "lightblue purple purple pink pink yellow yellow black black black black"],
+    snowman: ["Fun and play", "lightblue white white white white black black black black orange black black"],
+    sailboat: ["Things that go", "lightblue blue yellow white brown red white yellow red"],
+    appletree: ["Nature", "lightblue green brown green red red red red red"],
+    rocket: ["Things that go", "black blue yellow yellow yellow orange red red white red lightblue"],
+    cake: ["Food and treats", "lightblue brown white pink white red blue blue blue orange orange orange"],
+    rainbow: ["Nature", "lightblue green yellow red orange yellow green blue white white"],
+    bear: ["Fun and play", "lightblue brown brown brown brown brown brown brown orange brown orange black black black"]
+  };
+  BOOK.forEach(function (bp) { var e = extra[bp.id]; if (e) { bp.group = e[0]; bp.nums = e[1]; } });
+  MORE_BOOK.forEach(function (bp) { BOOK.push(bp); });
+})();
+var BOOK_GROUPS = ["Animals", "Things that go", "Food and treats", "Nature", "Places", "Fun and play"];
+function bookGroup(name) { return BOOK.filter(function (bp) { return bp.group === name; }); }

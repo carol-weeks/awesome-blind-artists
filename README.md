@@ -35,7 +35,14 @@ Use the up and down arrows, then Enter, or press the choice's number. Escape goe
 
 ## Coloring book
 
-A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book and choose one of twelve original pictures: a house, a cat, a fish in the sea, a flower, a butterfly, a snowman, a sailboat, an apple tree, a rocket, a birthday cake, a rainbow and a teddy bear.
+A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are 43 original pictures in six groups:
+
+- Animals: a cat, a dog, a bird, an owl, a fish, a butterfly, a turtle, an elephant, a pig, a bunny, a frog, a lion, a ladybug, a duck, a snail, a penguin, a whale and a bee.
+- Things that go: a sailboat, a rocket, a car, a train, an airplane and a hot air balloon.
+- Food and treats: a birthday cake, an ice cream cone and a cupcake.
+- Nature: a flower, an apple tree, a rainbow, a mushroom, an umbrella in the rain and a kite.
+- Places: a house, a castle and a lighthouse.
+- Fun and play: a snowman, a teddy bear, three balloons, a robot, a tent at night, a present and a crown.
 
 - Each picture starts with a description, like "A little house with a pointed roof, a chimney, a door and two windows."
 - Each picture is made of named parts, like the sky, the roof and the door. The arrow keys go from part to part. Each part says where it is and its color, for example: Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet. A tone in your left or right ear tells you where the part is.
@@ -43,6 +50,16 @@ A coloring book that blind and sighted people can use with the keyboard. On the 
 - U goes to the next part that is not colored yet. The numbers 1 to 9 jump to a part. Space says the part again. Backspace takes the color off. Control+Z undoes.
 - C says the color keys. D describes your picture: what it shows, how many parts you colored, the colors you used, and the color of every part.
 - With a touch screen or a mouse: touch a part, then a color button.
+
+### Color by number
+
+Tick "Color by number" at the top of the coloring book before you choose a picture.
+
+- Every part gets a number, and every number stands for a color. For example, in the house, 1 is light blue, 2 is green and 3 is yellow.
+- Each part tells you its number and color: Part 5 of 9: the roof, a big triangle on top of the house. Number 5, red. Not colored yet.
+- Press the part's number to color it with that color. A letter still gives any color you like. You hear whether it is the number's color, but the choice is yours.
+- C says the numbers and the color keys. D tells you how many parts have their number's color.
+- The numbers are printed on the parts that are not colored yet, for sighted helpers and children. There are number buttons for touch screens too.
 - When you press I'm done, you hear the whole description. Then you can sign it, save it as a picture file, or use it as your wallpaper. Coloring pages are kept in My drawings, and open again to keep coloring.
 
 ## Your signature
