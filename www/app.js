@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Awesome Artists! for phones (Android), Windows and web browsers (iPhone too).
+// Awesome Blind Artists for phones (Android), Windows and web browsers (iPhone too).
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // The drawing rules, the words that describe a picture, and the sounds are the same files the Linux app uses.
 "use strict";
-const NAME = "Awesome Artists!";
+const NAME = "Awesome Blind Artists";
 const $ = id => document.getElementById(id);
 const native = window.AppNative || null;
 const KEY = "awesomeartists";

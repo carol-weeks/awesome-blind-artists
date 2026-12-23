@@ -1,4 +1,4 @@
-# The Android tools needed to build Awesome Artists! for Android.
+# The Android tools needed to build Awesome Blind Artists for Android.
 let
   pkgs = import <nixpkgs> {
     config = { allowUnfree = true; android_sdk.accept_license = true; };

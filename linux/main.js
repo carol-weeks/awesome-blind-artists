@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Awesome Artists! for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Awesome Blind Artists for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Draw with the keyboard, a mouse or a touch screen, or describe what to draw; when you are done
 // you hear what your picture shows. For blind and sighted artists. The drawing rules and words are
 // shared with the phone, Windows and web app (in ../www).
@@ -13,7 +13,7 @@ let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
 const APP_ID = "org.sona.AwesomeArtists";
-const NAME = "Awesome Artists!";
+const NAME = "Awesome Blind Artists";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
@@ -23,7 +23,7 @@ const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_fi
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-artists"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
-const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Artists"]);
+const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Blind Artists"]);
 const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
@@ -80,7 +80,7 @@ function setWallpaper(path) {
   return done > 0;
 }
 // The screen saver: MATE's "Pictures folder" slideshow shows the pictures in your Pictures folder,
-// where Awesome Artists! keeps your drawings.
+// where Awesome Blind Artists keeps your drawings.
 function setScreensaver() {
   const ss = settingsFor("org.mate.screensaver");
   if (!ss) return "Your drawing is saved in " + PICTURES + ". Choose a pictures-folder slideshow in your screen saver settings to see it.";
