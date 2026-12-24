@@ -21,7 +21,14 @@ function readText(path) { const [, bytes] = GLib.file_get_contents(path); return
 const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords })");
 
-const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-artists"]);
+const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-blind-artists"]);
+// Profiles and drawings saved before the app was called awesome-blind-artists move to the new folder once.
+(function () {
+  const old = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-artists"]);
+  if (GLib.file_test(old, GLib.FileTest.IS_DIR) && !GLib.file_test(CONFIG_DIR, GLib.FileTest.EXISTS)) {
+    try { Gio.File.new_for_path(old).move(Gio.File.new_for_path(CONFIG_DIR), Gio.FileCopyFlags.NONE, null, null); } catch (e) { logError(e, "moving the old settings folder"); }
+  }
+})();
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
 const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Blind Artists"]);
 const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
@@ -99,7 +106,7 @@ class Speaker {
 class Effects {
   constructor(settings) {
     this.settings = settings; this.playing = new Set();
-    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "awesome-artists", "sounds-" + NS.VERSION]);
+    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "awesome-blind-artists", "sounds-" + NS.VERSION]);
     this.ok = Gst !== null && Gst.ElementFactory.find("playbin") !== null && !SILENT;
     this.maker = null;
     if (this.ok) { try { this.maker = Gio.Subprocess.new(["gjs", GLib.build_filenamev([HERE, "makesounds.js"]), this.dir, WWW], Gio.SubprocessFlags.NONE); } catch (e) { this.maker = null; } }
