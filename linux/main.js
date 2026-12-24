@@ -18,8 +18,8 @@ const HERE = GLib.path_get_dirname(System.programPath || System.programInvocatio
 const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const NS = (0, eval)(["sounds.js", "drawing.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords })");
+const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "scenes.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-blind-artists"]);
 // Profiles and drawings saved before the app was called awesome-blind-artists move to the new folder once.
@@ -264,7 +264,7 @@ class Win {
     this.back = () => this.signInPage();
     this.page("home", NAME, [this.user ? this.label("Hello, " + this.user + "!", "big") : null, this.label("Draw with the keyboard, a mouse or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
       cont, go, book, this.button("_My drawings (" + s.pictures.length + ")", () => this.galleryPage(), "Open, describe, or use a drawing as your wallpaper"),
-      this.button("Se_ttings", () => this.settingsPage()), this.button("_Help", () => this.helpPage(() => this.homePage())),
+      this.button("S_end a picture", () => this.sendChoosePage(), "Send a picture to someone by email or text message"), this.button("Se_ttings", () => this.settingsPage()), this.button("_Help", () => this.helpPage(() => this.homePage())),
       this.button(this.user ? "Sign _out" : "Sign _in", () => this.signInPage()), this.button("_Quit", () => this.quit())], cont || go);
     this.say((greet ? greet + " " : "") + "Choose Draw a new picture, Coloring book" + (cont ? ", Keep " + (this.pic.book ? "coloring" : "drawing") : "") + ", or My drawings.", true);
   }
@@ -528,19 +528,48 @@ class Win {
     this.say("Sign your drawing. Your signature: " + (ne.get_text() || "empty") + ". Type to change it, then press Enter.", true);
   }
   // ---- the coloring book: the arrow keys go from part to part, a letter colors the part
-  bookListPage() {
+  byNumberBox() {
     const num = Gtk.CheckButton.new_with_mnemonic("Color by _number"); num.set_active(!!this.byNumber); this.name(num, "Color by number");
     num.connect("toggled", () => { this.byNumber = num.get_active(); this.say(this.byNumber ? "Color by number is on. Every part gets a number, and every number is a color." : "Color by number is off. Color it your own way.", true); });
-    const widgets = [];
-    for (const g of NS.BOOK_GROUPS) {
-      widgets.push(this.label(g, "heading", true));
-      const list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 });
-      for (const bp of NS.bookGroup(g)) { const b = this.button(bp.title, () => { this.pic = NS.newBookPicture(bp.id, !!this.byNumber); this.hist = new NS.History(); this.bookAt = 0; this.coloringPage(); }, bp.about, bp.title + ". " + bp.about); b.get_child().set_xalign(0); list.pack_start(b, false, false, 0); }
-      widgets.push(list);
-    }
+    return num;
+  }
+  openBookPage(bp, back) { this.pic = NS.newBookPicture(bp.id, !!this.byNumber); this.hist = new NS.History(); this.bookAt = 0; this.bookBack = back || (() => this.bookListPage()); this.coloringPage(); }
+  choiceList(items) {
+    const list = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }); let first = null;
+    for (const [label, fn, desc] of items) { const b = this.button(this.plain(label), fn, desc, label + (desc ? ". " + desc : "")); b.get_child().set_xalign(0); list.pack_start(b, false, false, 0); first = first || b; }
+    return [list, first];
+  }
+  bookListPage() {
+    const num = this.byNumberBox();
+    const [fbox, find] = this.entry("_Find a picture (like horse running, princess or sunset):");
+    const go = () => { const t = find.get_text().trim(); if (!t) { this.fx.play("wrong"); this.say("Type what you want to color first.", true); find.grab_focus(); return; } this.bookFindPage(t); };
+    find.connect("activate", go);
+    const [list] = this.choiceList(NS.BOOK_GROUPS.map(g => [NS.bookGroupWords(g), () => this.bookGroupPage(g), NS.BOOK_GROUP_ABOUT[g] || ""]));
     this.back = () => this.homePage();
-    this.page("book", "Coloring book", [this.label("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), num, ...widgets, this.button("_Back", () => this.homePage(), "Escape")], num);
-    this.say("Coloring book. " + NS.BOOK.length + " pictures in " + NS.BOOK_GROUPS.length + " groups: " + NS.joinWords(NS.BOOK_GROUPS) + ". First, the Color by number check box, " + (this.byNumber ? "on" : "off") + ". Then Tab to the pictures.", true);
+    this.page("book", "Coloring book", [this.label("Choose a group of pictures, or find one by name. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), num, fbox,
+      this.row([this.button("F_ind", go), this.button("_Surprise me", () => { const bp = NS.randomBookPage(); this.openBookPage(bp); }, "A picture chosen for you")]), this.label("Groups", "heading", true), list, this.button("_Back", () => this.homePage(), "Escape")], num);
+    this.say("Coloring book. " + NS.BOOK.length + " pictures in " + NS.BOOK_GROUPS.length + " groups. First, the Color by number check box, " + (this.byNumber ? "on" : "off") + ". Then a box to find a picture, then the groups.", true);
+  }
+  bookGroupPage(g) {
+    const items = NS.bookGroupItems(g), back = () => this.bookGroupPage(g);
+    const [list, first] = this.choiceList(items.map(x => x.page ? [x.page.title, () => this.openBookPage(x.page, back), x.page.about] : [NS.bookItemWords(x), () => this.bookSetPage(g, x.set), "Pictures of the " + x.set.toLowerCase() + " in different positions"]));
+    this.back = () => this.bookListPage();
+    this.page("bookgroup", g, [this.label(NS.BOOK_GROUP_ABOUT[g] || ""), this.byNumberBox(), list, this.button("_Surprise me", () => this.openBookPage(NS.randomBookPage(g), back)), this.button("_Back to the groups", () => this.bookListPage(), "Escape")], first);
+    this.say(g + ". " + items.length + " choices. " + (first ? "The first is " + (items[0].page ? items[0].page.title : NS.bookItemWords(items[0])) + "." : ""), true);
+  }
+  bookSetPage(g, set) {
+    const pages = NS.bookSetPages(g, set), back = () => this.bookSetPage(g, set);
+    const [list, first] = this.choiceList(pages.map(bp => [bp.title, () => this.openBookPage(bp, back), bp.about]));
+    this.back = () => this.bookGroupPage(g);
+    this.page("bookset", set, [this.label(pages.length + " pictures of the " + set.toLowerCase() + ", each in a different position."), this.byNumberBox(), list, this.button("_Back to " + this.plain(g), () => this.bookGroupPage(g), "Escape")], first);
+    this.say(set + ". " + pages.length + " pictures: " + NS.joinWords(pages.map(bp => bp.title)) + ".", true);
+  }
+  bookFindPage(text) {
+    const found = NS.findBookPages(text), back = () => this.bookFindPage(text);
+    const [list, first] = this.choiceList(found.slice(0, 60).map(bp => [bp.title, () => this.openBookPage(bp, back), bp.group + ". " + bp.about]));
+    this.back = () => this.bookListPage();
+    this.page("bookfind", "Pictures for \u201c" + text + "\u201d", [this.label(found.length ? found.length + " pictures found" + (found.length > 60 ? ", showing the first 60." : ".") : "No pictures found. Try another word, like dog, castle or beach."), list, this.button("_Back to the coloring book", () => this.bookListPage(), "Escape")], first);
+    this.say(found.length ? found.length + " pictures found for " + text + ". The first is " + found[0].title + "." : "No pictures found for " + text + ". Try another word.", true);
   }
   coloringPage(note) {
     const bp = NS.bookPage(this.pic.book), parts = NS.bookParts(this.pic);
@@ -570,7 +599,7 @@ class Win {
       this.button("Say this part again", () => this.say(NS.partWords(this.pic, this.bookAt), true), "Space"), this.button("Take the color off", () => this.unpaint(), "Backspace"),
       this.button("Describe my pi_cture", () => this.describeNow(), "D"), this.button("_Undo", () => this.bookUndo(), "Control+Z"), this.button("_Redo", () => this.bookRedo(), "Control+Y")]) side.pack_start(b, false, false, 0);
     const top = new Gtk.Box({ spacing: 12 }); top.pack_start(area, true, true, 0); top.pack_start(side, false, false, 0);
-    const leave = () => { if (this.user) this.savePic(false); this.bookListPage(); };
+    const leave = () => { if (this.user) this.savePic(false); (this.bookBack || (() => this.bookListPage()))(); };
     this.back = leave;
     this.page("coloring", this.pic.title, [this.where, top, this.row([this.button("I'm _done", () => this.donePage(), "Hear your picture, then save it"), this.button("Sign my drawing", () => this.signPage(() => this.coloringPage("Back to coloring."))),
       this.button("_Save", () => this.savePic(true)), this.button("_Back to the coloring book", leave, "Escape")])], area);
@@ -639,7 +668,7 @@ class Win {
     this.back = () => pic.book ? this.coloringPage() : this.drawPage();
     this.page("done", "Your picture: " + kept.title, [card, this.row([this.button("_Read it again", () => this.say(NS.describeText(pic), true)), this.button(pic.book ? "_Keep coloring" : "_Keep drawing", () => pic.book ? this.coloringPage() : this.drawPage()),
       this.button(pic.signature ? "Change my sig_nature" : "Sig_n my drawing", () => this.signPage(() => this.donePage("")), "N"),
-      this.button("Save as a _picture file", () => this.exportPng(pic)), this.button("Use as my _wallpaper", () => this.wallpaper(pic)), this.button("Use in my _screen saver", () => this.screensaver(pic)),
+      this.button("Save as a _picture file", () => this.exportPng(pic)), this.button("Send by email or te_xt", () => this.sendPage(pic, () => this.donePage(""))), this.button("Use as my _wallpaper", () => this.wallpaper(pic)), this.button("Use in my _screen saver", () => this.screensaver(pic)),
       this.button("_My drawings", () => this.galleryPage()), this.button("_Home", () => this.homePage())])], card.get_children()[0]);
     if (note !== undefined) { this.say(note || "Your picture.", true); return; }
     this.say("Here is your picture. " + NS.describeText(pic) + (this.user ? " It is saved in My drawings." : "") + (pic.signature ? "" : " It is not signed yet. Press Sign my drawing to add your signature."), true);
@@ -661,13 +690,77 @@ class Win {
     try { const [w, h] = this.screenSize(); writePng(pic, this.pngPath(pic, "-screensaver"), w, h); this.fx.play("saved"); this.say(setScreensaver(), true); }
     catch (e) { this.fx.play("wrong"); this.say("The screen saver could not be changed. (" + e.message + ")", true); }
   }
+  // ---- Sending a picture by email (the email program) or text message (a phone joined with KDE Connect)
+  run(argv, done) {
+    const fake = GLib.getenv("AWESOME_ARTISTS_FAKE_SEND");
+    if (fake) {   // tests: write down what would run
+      let old = ""; try { old = readText(fake); } catch (e) { /* first one */ }
+      GLib.file_set_contents(fake, old + JSON.stringify(argv) + "\n");
+      if (done) done(true, argv[0] === "kdeconnect-cli" && argv.indexOf("--id-only") > 0 ? "testphone\n" : "");
+      return;
+    }
+    try {
+      const pr = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE);
+      pr.communicate_utf8_async(null, null, (o, res) => { let out = ""; try { out = o.communicate_utf8_finish(res)[1] || ""; } catch (e) { /* no output */ } if (done) done(o.get_successful(), out); });
+    } catch (e) { if (done) done(false, String(e.message || e)); }
+  }
+  sendPage(pic, back) {
+    const sv = this.save(), recent = sv.sendTo || [];
+    const [tbox, to] = this.entry("Send _to (an email address or a phone number):", false, recent[0] || "");
+    const [mbox, msg] = this.entry("Your _message:", false, "Here is my picture, " + (pic.title || "my drawing") + ", made with " + NAME + ".");
+    const desc = Gtk.CheckButton.new_with_mnemonic("_Add what the picture shows, so someone who cannot see it can hear it too"); desc.set_active(true); this.name(desc, "Add what the picture shows");
+    const words = () => msg.get_text() + (desc.get_active() ? "\n\nWhat it shows: " + NS.describeText(pic) : "");
+    const remember = who => { if (!who) return; sv.sendTo = (sv.sendTo || []).filter(x => x.toLowerCase() !== who.toLowerCase()); sv.sendTo.unshift(who); sv.sendTo = sv.sendTo.slice(0, 8); this.persist(); };
+    const file = () => { try { return writePng(pic, this.pngPath(pic), 1600, 1600); } catch (e) { this.fx.play("wrong"); this.say("The picture could not be saved. (" + e.message + ")", true); return null; } };
+    const email = () => {
+      const who = to.get_text().trim();
+      if (who && who.indexOf("@") < 0) { this.fx.play("wrong"); this.say("That does not look like an email address. It needs an @ sign. For a phone number, press Send by text message.", true); to.grab_focus(); return; }
+      const path = file(); if (!path) return; remember(who);
+      const argv = ["xdg-email", "--utf8", "--subject", "My picture: " + (pic.title || "a drawing"), "--body", words(), "--attach", path]; if (who) argv.push(who);
+      const handler = Gio.AppInfo.get_default_for_uri_scheme("mailto"), pr = handler && /postroom/i.test(handler.get_id() || "");
+      this.run(argv, ok => {
+        this.fx.play(ok ? "saved" : "wrong");
+        if (!ok) { this.say("The email program could not be opened. The picture is saved as " + path + ".", true); return; }
+        this.say(pr ? "Postroom is opening a new message with your words. Postroom cannot take the picture from another program yet, so press Attach and choose " + GLib.path_get_basename(path) + " in your Pictures, in the Awesome Blind Artists folder. Then send it."
+          : "Your email program is opening a new message with the picture attached. Check it and press Send.", true);
+      });
+    };
+    const text = () => {
+      const who = to.get_text().trim();
+      if (!/^[+()0-9 .-]{3,}$/.test(who)) { this.fx.play("wrong"); this.say(who ? "That does not look like a phone number. For an email address, press Send by email." : "Type the phone number to send the text message to.", true); to.grab_focus(); return; }
+      const path = file(); if (!path) return; remember(who);
+      this.say("Looking for your phone.", true);
+      this.run(["kdeconnect-cli", "-a", "--id-only"], (ok, out) => {
+        const id = (out || "").split("\n").map(x => x.trim()).filter(x => /^[A-Za-z0-9_-]+$/.test(x))[0];
+        if (!ok || !id) { this.fx.play("wrong"); this.say("Texting from this computer needs your phone joined with KDE Connect, and turned on nearby. Set up KDE Connect on your phone and this computer, then try again. The picture is saved as " + path + ", so you can also send it from your phone.", true); return; }
+        this.run(["kdeconnect-cli", "-d", id, "--send-sms", words(), "--destination", who, "--attachment", GLib.filename_to_uri(path, null)], ok2 => {
+          this.fx.play(ok2 ? "saved" : "wrong");
+          this.say(ok2 ? "Your phone is sending the picture to " + who + " as a text message." : "Your phone could not send the text message. The picture is saved as " + path + ".", true);
+        });
+      });
+    };
+    this.sendEmail = email; this.sendText = text; this.sendToEntry = to;
+    const widgets = [this.label("Send your picture to family and friends. It goes as a picture file, with your words and, if you like, the description of what it shows."), tbox];
+    if (recent.length) { widgets.push(this.label("People you sent to", "heading", true)); const [list] = this.choiceList(recent.map(r => [r, () => { to.set_text(r); to.grab_focus(); this.say("Send to " + r + ".", true); }, "Use this address again"])); widgets.push(list); }
+    widgets.push(mbox, desc, this.row([this.button("Send by _email", email), this.button("Send by te_xt message", text), this.button("_Back", back, "Escape")]));
+    this.back = back;
+    this.page("send", "Send " + this.plain(pic.title || "my picture"), widgets, to);
+    this.say("Send " + (pic.title || "your picture") + ". Type an email address or a phone number. Then press Send by email or Send by text message.", true);
+  }
+  sendChoosePage() {
+    const s = this.save();
+    const [list, first] = this.choiceList(s.pictures.map(x => [NS.pictureLine(x), () => this.sendPage(x, () => this.sendChoosePage()), "Send this picture"]));
+    this.back = () => this.homePage();
+    this.page("sendchoose", "Send a picture", [this.label(s.pictures.length ? "Which picture do you want to send?" : "No pictures yet. Draw or color a picture first."), list, this.button("_Back", () => this.homePage(), "Escape")], first);
+    this.say(s.pictures.length ? "Send a picture. " + s.pictures.length + " pictures. Choose one." : "No pictures to send yet.", true);
+  }
   // ---- My drawings
   galleryPage() {
     const s = this.save(), widgets = []; let first = null;
     s.pictures.forEach((x, i) => {
       const line = NS.pictureLine(x);
       const open = this.button(this.plain(line), () => { this.pic = NS.fixPicture(JSON.parse(JSON.stringify(x))); this.hist = new NS.History(); if (this.pic.book) { this.bookAt = 0; this.coloringPage("Opened " + x.title + "."); } else this.drawPage("Opened " + x.title + "."); }, "", "Open " + line); first = first || open;
-      widgets.push(open, this.row([this.button("Describe", () => this.say(NS.describeText(x), true), "", "Describe " + x.title), this.button("Save as a picture file", () => this.exportPng(x), "", "Save " + x.title + " as a picture file"),
+      widgets.push(open, this.row([this.button("Describe", () => this.say(NS.describeText(x), true), "", "Describe " + x.title), this.button("Save as a picture file", () => this.exportPng(x), "", "Save " + x.title + " as a picture file"), this.button("Send", () => this.sendPage(x, () => this.galleryPage()), "", "Send " + x.title + " by email or text"),
         this.button("Use as my wallpaper", () => this.wallpaper(x), "", "Use " + x.title + " as my wallpaper"), this.button("Use in my screen saver", () => this.screensaver(x), "", "Use " + x.title + " in my screen saver"),
         this.button("Delete", () => { if (!this.confirm("Delete " + x.title + "?")) return; s.pictures.splice(i, 1); this.persist(); this.fx.play("erase"); this.galleryPage(); this.say("Deleted " + x.title + ".", true); }, "", "Delete " + x.title)]));
     });
@@ -779,6 +872,20 @@ function selfTest(w) {
   key("Down"); key("KP_9"); if (w.status.get_text().indexOf("There is no number 9") !== 0) return fail("no number 9: " + w.status.get_text());
   key("y"); if (w.status.get_text() !== "The lily pad is yellow now. Number 2 is green, but you can keep your color.") return fail("wrong color allowed: " + w.status.get_text());
   w.byNumber = false;
+  // the bigger book: groups, an animal in different positions, finding, and back from a page
+  w.bookGroupPage("Pets"); if (w.pageId !== "bookgroup" || w.status.get_text().indexOf("Pets.") !== 0) return fail("group page: " + w.status.get_text());
+  w.bookSetPage("Pets", "Beagle"); if (w.pageId !== "bookset" || w.status.get_text().indexOf("A Beagle Sitting") < 0) return fail("set page: " + w.status.get_text());
+  w.bookFindPage("fox lab mix sleeping"); if (w.pageId !== "bookfind" || w.status.get_text().indexOf("The first is A Fox Lab Mix Sleeping") < 0) return fail("find: " + w.status.get_text());
+  w.openBookPage(NS.findBookPages("fox lab mix sleeping")[0], () => w.bookFindPage("fox lab mix sleeping")); if (w.pageId !== "coloring") return fail("open found page");
+  key("Escape"); if (w.pageId !== "bookfind") return fail("Escape goes back to the found pictures: " + w.pageId);
+  w.bookListPage(); w.pic = NS.newBookPicture("princess-rosalie-in-the-garden", true); w.hist = new NS.History(); w.bookAt = 0; w.coloringPage();
+  key("1"); if (w.status.get_text().indexOf("now. That's the right color for number 1!") < 0) return fail("princess by number: " + w.status.get_text());
+  // sending (faked: the commands are written down, not run)
+  w.sendPage(drawn, () => w.homePage()); if (w.pageId !== "send") return fail("send page");
+  w.sendToEntry.set_text("nope"); w.sendEmail(); if (w.status.get_text().indexOf("does not look like an email") < 0) return fail("bad email: " + w.status.get_text());
+  w.sendToEntry.set_text("amy@example.com"); w.sendEmail(); if (!/email program is opening|Postroom is opening/.test(w.status.get_text())) return fail("email: " + w.status.get_text());
+  w.sendToEntry.set_text("555 123 4567"); w.sendText(); if (w.status.get_text().indexOf("Your phone is sending the picture to 555 123 4567") !== 0) return fail("text: " + w.status.get_text());
+  w.sendChoosePage(); if (w.pageId !== "sendchoose") return fail("choose a picture to send");
   w.pic = drawn;
   w.donePage(); if (w.pageId !== "done") return fail("done page");
   const path = w.exportPng(w.pic); if (!path || !GLib.file_test(path, GLib.FileTest.EXISTS)) return fail("picture file");

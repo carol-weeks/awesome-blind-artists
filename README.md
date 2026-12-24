@@ -35,14 +35,19 @@ Use the up and down arrows, then Enter, or press the choice's number. Escape goe
 
 ## Coloring book
 
-A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are 43 original pictures in six groups:
+A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are almost 800 original pictures in 17 groups:
 
-- Animals: a cat, a dog, a bird, an owl, a fish, a butterfly, a turtle, an elephant, a pig, a bunny, a frog, a lion, a ladybug, a duck, a snail, a penguin, a whale and a bee.
-- Things that go: a sailboat, a rocket, a car, a train, an airplane and a hot air balloon.
-- Food and treats: a birthday cake, an ice cream cone and a cupcake.
-- Nature: a flower, an apple tree, a rainbow, a mushroom, an umbrella in the rain and a kite.
-- Places: a house, a castle and a lighthouse.
-- Fun and play: a snowman, a teddy bear, three balloons, a robot, a tent at night, a present and a crown.
+- Princesses: new princesses and ones from old fairy tales, like Cinderella at the ball, Snow White, Sleeping Beauty, Rapunzel, the Princess and the Pea, the Frog Prince, the Little Mermaid, the Snow Queen and Thumbelina.
+- Princes: princes with swords, shields, capes, horses, a friendly dragon, and the Prince and the Pauper.
+- Cartoon friends: the Sona Toon School cast, like Biscuit the Mystery Pup, Pip the Songbird, Jasper Jackrabbit, Patch and Button, Professor Hoot and Melody Mouse.
+- Storybooks and movie classics: characters from old storybooks that are free for everyone and became many movies, like Peter Rabbit, Alice and the White Rabbit, Dorothy and Toto, the Scarecrow, the Tin Man, Pinocchio, Little Red Riding Hood, Robin Hood, Peter Pan and the Three Little Pigs, plus a night at the movies.
+- Pets, Farm animals, Wild animals, Birds, Sea animals, Bugs and crawly things, Reptiles and frogs, and Dinosaurs: more than 200 kinds of animals, from a Beagle and a Fox Lab Mix to elephants, owls, octopuses and a Tyrannosaurus. Most come in several positions, like standing, running, sitting, sleeping, eating grass, flying, perching or swimming. Choose the animal, then the position.
+- Nature and scenes: sunrise over the hills, sunsets at the beach, snowy mountains, a waterfall, a desert, a tropical island, autumn trees, the northern lights, a starry night, a coral reef and more.
+- Things that go, Food and treats, Places, and Fun and play.
+
+Type a word in Find a picture, like "horse running" or "sunset", or press Surprise me. Every picture can be colored by number.
+
+All pictures are original drawings. Pictures from today's coloring books, cartoons and movies (like Looney Tunes or Disney) belong to the companies that made them, so they are not in this free app; the fairy tales and storybooks used here are free for everyone, and the drawings do not copy any movie's look.
 
 - Each picture starts with a description, like "A little house with a pointed roof, a chimney, a door and two windows."
 - Each picture is made of named parts, like the sky, the roof and the door. The arrow keys go from part to part. Each part says where it is and its color, for example: Part 5 of 9: the roof, a big triangle on top of the house. Not colored yet. A tone in your left or right ear tells you where the part is.
@@ -84,6 +89,15 @@ Artists can sign every drawing.
 - Shift and a color's key: color something in (see Coloring above). N: sign your drawing.
 - Control+Z: undo. Control+Y: redo. D: describe the picture. G: go to Draw It. Insert or slash: write words.
 
+## Sending a picture
+
+Send a picture to family and friends by email or text message. Press Send when you are done or in My drawings, or Send a picture on the home page. Type an email address or a phone number and your message. You can add the description of the picture, so someone who cannot see it can hear it too.
+
+- Android phone: your email app or messages app opens with the picture attached.
+- iPhone and web browsers: the share menu opens, so you can choose Mail or Messages. Where there is no share menu, the picture is downloaded and your email or messages app opens with your words.
+- Linux: your email program opens with the picture attached (Postroom cannot take attachments from other programs yet, so you are told where the picture is). Text messages go through your phone with KDE Connect.
+- Windows: Outlook opens a new message with the picture attached; without Outlook, your email program opens and the folder with the picture opens too. Text messages need a phone, so the picture is saved for you to send from your phone.
+
 ## Wallpaper and screen saver
 
 - **Linux (Sona and other MATE desktops, GNOME, Cinnamon):** Use as my wallpaper sets the desktop picture. Use in my screen saver turns on the Pictures folder slideshow with your drawing. Pictures are saved in your Pictures folder, in "Awesome Blind Artists".
@@ -100,6 +114,7 @@ Artists can sign every drawing.
 
 ## For developers
 
+- `www/bookkit.js`, `www/animals.js`, `www/animals2.js`, `www/people.js`, `www/scenes.js`: the big coloring book. Animals are drawn from measurements and posed; pages are checked so every part can be touched and has a number.
 - `www/drawing.js`: the page, the pen, shapes, colors, Draw It, the painting steps and the words that describe a picture. Every version shares it.
 - `www/app.js`: the phone, Windows and web app. `linux/main.js`: the Linux app (GJS, GTK 3).
 - `www/sounds.js`: the sound effects and pen tones, made by a small synthesizer; on Linux saved as 24-bit, 48,000 Hz stereo WAV.

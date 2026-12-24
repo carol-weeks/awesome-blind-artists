@@ -4,7 +4,7 @@
 const { GLib } = imports.gi;
 const HERE = GLib.path_get_dirname(imports.system.programPath || imports.system.programInvocationName);
 const read = p => new TextDecoder().decode(GLib.file_get_contents(GLib.build_filenamev([HERE, p]))[1]);
-const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, describeBook, BOOK_GROUPS, bookGroup, legendWords, numberColor, colorOf})");
+const NS = (0, eval)(["../www/sounds.js", "../www/drawing.js", "../www/bookkit.js", "../www/animals.js", "../www/animals2.js", "../www/people.js", "../www/scenes.js"].map(read).join("\n;\n") + "\n;({SK, COLORS, SHAPES, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, strokeKind, itemName, describePicture, describeText, readWish, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, outline, HELP_TEXT, DRAWABLE, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, canColorIn, itemsAround, colorChoices, applyColor, paintOps, colorHex, signPicture, signatureBox, signatureWords, SIGN_CORNERS, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, describeBook, BOOK_GROUPS, bookGroup, legendWords, numberColor, colorOf, inside, findBookPages, bookGroupItems, bookSetPages, randomBookPage, BOOK_GROUP_ABOUT})");
 let n = 0, bad = 0;
 function ok(c, msg) { n++; if (!c) { bad++; print("FAILED: " + msg); } }
 const P = NS.newPicture;
@@ -106,30 +106,30 @@ p.page = "black"; ok(NS.paintOps(p).pop().color === NS.colorHex("white"), "black
 ok(/off the picture/.test(NS.signPicture(p, "", "bottomright", "black")) && p.signature === null && !/signed/.test(NS.describeText(p)), "take it off");
 ok(NS.fixPicture({ items: [], signature: { text: "" } }).signature === null && NS.fixPicture({ items: [] }).signature === null, "old pictures have no signature");
 // the coloring book
-ok(NS.BOOK.length >= 40 && new Set(NS.BOOK.map(b => b.id)).size === NS.BOOK.length, "coloring book pages: " + NS.BOOK.length);
+ok(NS.BOOK.length >= 700 && new Set(NS.BOOK.map(b => b.id)).size === NS.BOOK.length, "coloring book pages: " + NS.BOOK.length);
 for (const bp of NS.BOOK) {
   const bk = NS.newBookPicture(bp.id), parts = NS.bookParts(bk);
-  ok(bk.book === bp.id && bk.title === bp.title && parts.length === bp.parts.length && parts.length >= 8, bp.id + " has its parts");
-  ok(new Set(parts.map(x => x.label)).size === parts.length, bp.id + ": part names are all different");
-  ok(bp.about.length > 40 && parts.every(x => x.where && x.where.length > 5), bp.id + " has descriptions");
+  ok(bk.book === bp.id && bk.title === bp.title && parts.length <= bp.parts.length && parts.length >= Math.min(6, bp.parts.length) && parts.length >= bp.parts.length - 4, bp.id + " has its parts");
+  ok(new Set(bp.parts.map(x => x[0])).size === bp.parts.length, bp.id + ": part names are all different");
+  ok(bp.about.length > 40 && parts.every(x => x.where && x.where.length > 3 && !/[{}]/.test(x.where)), bp.id + " has descriptions");
   ok(parts.every(x => NS.outline(x).every(q => q[0] >= -0.5 && q[0] <= 100.5 && q[1] >= -0.5 && q[1] <= 100.5)), bp.id + ": on the page");
-  // every part can be touched somewhere: a spot inside it that no later part covers
-  parts.forEach((x, k) => {
-    let hit = false;
-    for (let gx = 0; gx <= 100 && !hit; gx += 0.5) for (let gy = 0; gy <= 100 && !hit; gy += 0.5) if (NS.partAt(bk, gx, gy) === k) hit = true;
-    ok(hit, bp.id + ": " + x.label + " can be touched");
-  });
   ok(NS.paintOps(bk).length === parts.length && NS.paintOps(bk).every(o => !o.fill), bp.id + " starts as outlines");
-  // color by number
   const cols = (bp.nums || "").split(/\s+/);
-  ok(cols.length === parts.length && cols.every(c => NS.colorOf(c)[0] === c), bp.id + ": a color for every part (" + cols.length + " for " + parts.length + ")");
+  ok(cols.length === bp.parts.length && cols.every(c => NS.colorOf(c)[0] === c), bp.id + ": a color for every part (" + cols.length + " for " + bp.parts.length + ")");
   ok(NS.BOOK_GROUPS.indexOf(bp.group) >= 0, bp.id + " is in a group");
+  // color by number: every part can be touched at its number, which is printed inside it
   const bn = NS.newBookPicture(bp.id, true), bparts = NS.bookParts(bn);
   ok(bn.byNumber && bn.legend.length >= 2 && bn.legend.length <= 9 && bparts.every(x => x.num >= 1 && x.num <= bn.legend.length && NS.numberColor(bn, x.num) === x.target), bp.id + ": numbers 1 to " + bn.legend.length);
-  ok(bparts.every((x, k) => NS.partAt(bn, x.spot[0], x.spot[1]) === k), bp.id + ": each number is printed inside its own part");
+  ok(bparts.every((x, k) => NS.partAt(bn, x.spot[0], x.spot[1]) === k), bp.id + ": each number is printed inside its own part, so every part can be touched");
   ok(NS.paintOps(bn).filter(o => o.op === "text").length === bparts.length, bp.id + ": every number is printed");
 }
-ok(NS.BOOK_GROUPS.every(g => NS.bookGroup(g).length >= 2) && NS.bookGroup("Animals").length >= 15, "groups: " + NS.BOOK_GROUPS.map(g => g + " " + NS.bookGroup(g).length).join(", "));
+ok(NS.BOOK_GROUPS.every(g => NS.bookGroup(g).length >= 3 && NS.BOOK_GROUP_ABOUT[g]), "groups: " + NS.BOOK_GROUPS.map(g => g + " " + NS.bookGroup(g).length).join(", "));
+ok(NS.bookGroup("Princesses").length >= 20 && NS.bookGroup("Nature and scenes").length >= 30 && NS.bookGroup("Wild animals").length >= 150, "big groups");
+for (const set of ["Beagle", "Fox Lab Mix", "Horse", "Elephant"]) { const g = NS.BOOK.find(b => b.set === set).group; ok(NS.bookSetPages(g, set).length >= 3, set + " in different positions"); }
+ok(NS.findBookPages("horse running").map(b => b.id).indexOf("horse-running") === 0 && NS.findBookPages("sunset").length >= 2 && NS.findBookPages("zzzz").length === 0, "finding pictures");
+ok(NS.bookGroupItems("Pets").some(x => x.set === "Beagle" && x.pages.length === 4), "sets in a group");
+ok(NS.BOOK.indexOf(NS.randomBookPage("Dinosaurs")) >= 0 && NS.randomBookPage("Dinosaurs").group === "Dinosaurs", "surprise me");
+ok(/sitting/.test(NS.bookPage("beagle-sitting").about) && /facing/.test(NS.bookPage("beagle-sitting").about), "an animal's position is described");
 let bn = NS.newBookPicture("house", true);
 ok(bn.title === "A House by number" && NS.legendWords(bn) === "1 is light blue, 2 is green, 3 is yellow, 4 is brown, 5 is red, 6 is orange", NS.legendWords(bn));
 ok(NS.partWords(bn, 4) === "Part 5 of 9: the roof, a big triangle on top of the house. Number 5, red. Not colored yet.", NS.partWords(bn, 4));

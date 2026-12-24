@@ -261,6 +261,59 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
         }
 
+        /** Send a picture: kind is "email" or "text". Saves it in Pictures, then opens the phone's
+         *  email app or messages app with the picture attached. Returns words to say. */
+        @JavascriptInterface
+        public String sendPicture(String kind, String to, String subject, String body, String name, String dataUrl) {
+            try {
+                byte[] png = pngBytes(dataUrl);
+                android.net.Uri uri;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, cleanName(name));
+                    v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Awesome Blind Artists");
+                    uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "The picture could not be saved for sending.";
+                    try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(png); }
+                } else {
+                    android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                    @SuppressWarnings("deprecation") String u = android.provider.MediaStore.Images.Media.insertImage(getContentResolver(), bmp, cleanName(name), subject);
+                    if (u == null) return "The picture could not be saved for sending.";
+                    uri = android.net.Uri.parse(u);
+                }
+                final Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_TEXT, body);
+                send.putExtra(Intent.EXTRA_SUBJECT, subject);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                String what;
+                if ("text".equals(kind)) {
+                    send.putExtra("sms_body", body);
+                    if (to != null && !to.isEmpty()) send.putExtra("address", to);
+                    String sms = android.provider.Telephony.Sms.getDefaultSmsPackage(MainActivity.this);
+                    if (sms != null) send.setPackage(sms);
+                    what = "Your messages app is opening with the picture. Choose who to send it to if needed, then press Send.";
+                } else {
+                    if (to != null && !to.isEmpty()) send.putExtra(Intent.EXTRA_EMAIL, new String[] { to });
+                    send.setSelector(new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")));
+                    what = "Your email app is opening with the picture attached. Check it, then press Send.";
+                }
+                runOnUiThread(() -> {
+                    try { startActivity(send); }
+                    catch (android.content.ActivityNotFoundException e) {
+                        // no such app: let the person choose any app that can share a picture
+                        send.setSelector(null); send.setPackage(null);
+                        try { startActivity(Intent.createChooser(send, "Send your picture")); } catch (Exception e2) { /* nothing can share */ }
+                    }
+                });
+                return what;
+            } catch (Exception e) {
+                return "The picture could not be sent.";
+            }
+        }
+
         private byte[] pngBytes(String dataUrl) {
             return android.util.Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), android.util.Base64.DEFAULT);
         }
