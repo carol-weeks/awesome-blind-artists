@@ -391,8 +391,21 @@ function bookListPage() {
   find.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
   const groups = BOOK_GROUPS.map(g => btn(bookGroupWords(g), () => bookGroupPage(g), BOOK_GROUP_ABOUT[g] || ""));
   page("book", "Coloring book", [p_("Choose a group of pictures, or find one by name. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."),
-    box, fl, find, row([btn("Find", go), btn("Surprise me", () => { const bp = randomBookPage(); say(bp.title + ".", true); openBookPage(bp); }, "A picture chosen for you")]), h2("Groups"), el("div", { cls: "choices" }, groups), btn("Back", () => homePage(), "Escape")], num, () => homePage());
+    box, fl, find, row([btn("Find", go), btn("Surprise me", () => { const bp = randomBookPage(); say(bp.title + ".", true); openBookPage(bp); }, "A picture chosen for you")]),
+    btn("Choose an animal and position", () => animalPosePage(), "Pick any animal from a list, then the position you want"), h2("Groups"), el("div", { cls: "choices" }, groups), btn("Back", () => homePage(), "Escape")], num, () => homePage());
   say("Coloring book. " + BOOK.length + " pictures in " + BOOK_GROUPS.length + " groups. First, the Color by number check box, " + (B.byNumber ? "on" : "off") + ". Then a box to find a picture, then the groups.", true);
+}
+function animalPosePage(setKey, poseId) {
+  const animals = bookAnimals();
+  let cur = animals.find(a => a.group + "|" + a.set === setKey) || animals[0];
+  const aSel = select("Animal", "animal", animals.map(a => [a.group + "|" + a.set, a.set + " (" + a.group + ")"]), cur.group + "|" + cur.set, v => { animalPosePage(v); say(v.split("|")[1] + ". " + (animals.find(a => a.group + "|" + a.set === v).pages.length) + " positions. Tab to choose the position.", true); });
+  const bp0 = cur.pages.find(bp => bp.id === poseId) || cur.pages[0];
+  const pSel = select("Position", "pose", cur.pages.map(bp => [bp.id, poseWords(bp)]), bp0.id, v => { const bp = bookPage(v); say(poseWords(bp) + ". " + bp.about, true); });
+  const [, box] = byNumberBox();
+  const go = () => { const id = $("pose").value; openBookPage(bookPage(id), () => animalPosePage(cur.group + "|" + cur.set, id)); };
+  page("animalpose", "Choose an animal and position", [p_(animals.length + " animals and characters, each in different positions. Choose the animal, then the position, then press Color it."), aSel, pSel, box,
+    row([btn("Color it", go), btn("Back to the coloring book", bookListPage, "Escape")])], aSel.querySelector("select"), bookListPage);
+  if (setKey === undefined) say("Choose an animal and position. First the animal list, now " + cur.set + ". Then the position list. Then Color it.", true);
 }
 function bookGroupPage(g, note) {
   const items = bookGroupItems(g), back = () => bookGroupPage(g);

@@ -282,3 +282,17 @@ function findBookPages(text) {
   });
 }
 function randomBookPage(group) { var list = group ? bookGroup(group) : BOOK; return list[Math.floor(Math.random() * list.length)]; }
+
+// Every animal (or character) that comes in more than one position, A to Z, for the "Choose an animal
+// and position" page; and a page's position in words ("Sitting" from "A Beagle Sitting").
+function bookAnimals() {
+  var bySet = {}, out = [];
+  BOOK.forEach(function (bp) { if (!bp.set) return; var k = bp.group + "|" + bp.set; if (!bySet[k]) { bySet[k] = { set: bp.set, group: bp.group, pages: [] }; out.push(bySet[k]); } bySet[k].pages.push(bp); });
+  return out.filter(function (x) { return x.pages.length > 1; }).sort(function (a, b) { return a.set.localeCompare(b.set); });
+}
+function poseWords(bp) {
+  var t = bp.title, s = bp.set || "";
+  var i = t.toLowerCase().indexOf(s.toLowerCase());
+  var rest = i >= 0 ? t.slice(i + s.length).trim() : t;
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : "The first picture";
+}
