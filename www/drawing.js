@@ -3,7 +3,7 @@
 // that describe a picture. Shared by the Linux app (GJS) and the phone, Windows and web app.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var SK = SonaSoundKit();
 var PAGE = 100;            // the page is 100 by 100; 0,0 is the top left corner
 var STEP = 2, BIG_STEP = 10;
@@ -424,8 +424,9 @@ var HELP_TEXT = [
   "Draw It: type what you want, like \"a red house with a sun and two trees on green grass\", or \"a snowman and three stars at night\", then press Draw It. It knows houses, trees, flowers, people, dogs, cats, cars, snowmen, mountains, the sun and moon, clouds, stars, birds, kites, balloons, rainbows, hearts, balls, apples, boats, fish, butterflies, smiley faces, shapes, grass, sky, water and roads, with colors, sizes like big and small, numbers, and places like top left.",
   "Coloring: every color has its own key. Hold Shift and press it: Shift+R red, Shift+O orange, Shift+Y yellow, Shift+G green, Shift+L light green, Shift+B blue, Shift+S light blue, like the sky, Shift+P purple, Shift+I pink, Shift+N brown, Shift+A gray, Shift+K black, Shift+W white. Then you are asked where you want the color: the thing at the pen first, then the whole page, your pen, and every other thing in your picture. Up and down arrows go through the choices, Enter picks one, or press its number. A shape or a closed shape you drew is colored in and keeps its outline; a line or words change color. The Color in button does the same with a touch or a mouse.",
   "Your signature: N signs your drawing, or press Sign my drawing. Type your signature, choose a corner and a color, then press Sign it. You can also choose to sign every drawing for you when you press I'm done. Erasing and coloring never touch your signature, and the description says it is signed.",
-  "The coloring book: on the home page, press Coloring book and choose a picture, like a house, a cat or a rocket. Each picture is made of parts, like the roof, the door and the sun, and you hear a description of the picture first. The arrow keys go from part to part, and each part says where it is and its color. Then just press a letter to color that part: R red, O orange, Y yellow, G green, L light green, B blue, S light blue, P purple, I pink, N brown, A gray, K black, W white. U goes to the next part that is not colored yet. Space says the part again. Backspace takes the color off. C says the color keys. D describes your picture. Control+Z undoes. With a touch screen, touch a part, then a color button. Your coloring pages are kept in My drawings, and you can sign them too.",
-  "Color by number: in the coloring book, tick Color by number before you choose a picture. Every part then has a number, and every number stands for a color, like 1 is light blue and 2 is green. Each part tells you its number and color. Press the number to color the part with that color, or a letter for any color you like. C says the numbers and the color keys. The numbers are printed on the parts that are not colored yet, and the description tells you how many parts have their number's color. There are pictures of animals, things that go, food and treats, nature, places, and fun things.",
+  "The coloring book: on the home page, press Coloring book. There are hundreds of pictures in groups: princesses, princes, cartoon friends, storybooks and movie classics, pets, farm animals, wild animals, birds, sea animals, bugs, reptiles and frogs, dinosaurs, nature and scenes like sunsets and mountains, things that go, food, places, and fun things. Most animals come in different positions, like standing, running, sitting and sleeping: choose the animal, then the position. You can also type a word in Find a picture, like horse running or sunset, or press Surprise me. Each picture is made of parts, like the roof, the door and the sun, and you hear a description of the picture first. The arrow keys go from part to part, and each part says where it is and its color. Then just press a letter to color that part: R red, O orange, Y yellow, G green, L light green, B blue, S light blue, P purple, I pink, N brown, A gray, K black, W white. U goes to the next part that is not colored yet. Space says the part again. Backspace takes the color off. C says the color keys. D describes your picture. Control+Z undoes. With a touch screen, touch a part, then a color button. Your coloring pages are kept in My drawings, and you can sign them too.",
+  "Color by number: in the coloring book, tick Color by number before you choose a picture. Every part then has a number, and every number stands for a color, like 1 is light blue and 2 is green. Each part tells you its number and color. Press the number to color the part with that color, or a letter for any color you like. C says the numbers and the color keys. The numbers are printed on the parts that are not colored yet, and the description tells you how many parts have their number's color. Every picture in the book can be colored by number.",
+  "Sending a picture: when you are done, or in My drawings, press Send, or press Send a picture on the home page. Type an email address or a phone number, and your message. You can add the description of the picture, so someone who cannot see it can hear it too. Then press Send by email or Send by text message. On a phone, your email app or messages app opens with the picture attached. On a computer, your email program opens; text messages from a Linux computer go through your phone with KDE Connect.",
   "Wallpaper and screen saver: when you are done, or in My drawings, Use as my wallpaper puts your picture on your desktop or phone, and Use in my screen saver adds it to your screen saver's pictures. In a web browser or on an iPhone, Save as a picture file, then choose it in your wallpaper settings.",
   "Your drawings are kept in My drawings, for each person."
 ].join("\n\n");
@@ -897,21 +898,29 @@ function newBookPicture(id, byNumber) {
     } else it = addBox(p, sp[2], sp[3], sp[4], sp[5], sp[6], "black", false, 0.7);
     it.label = sp[0]; it.where = sp[1];
   });
-  // color by number: each part's color and number, and a spot inside it to print the number on
-  var targets = bp.nums ? bp.nums.split(/\s+/) : [], legend = [];
-  bookParts(p).forEach(function (it, k) {
-    var c = targets[k]; if (!c) return;
+  // Find what shows at every spot on a fine grid: parts hidden behind others are left out (they could
+  // not be touched or seen), and each part gets the spot nearest its middle to print its number on.
+  var all = bookParts(p), targets = bp.nums ? bp.nums.split(/\s+/) : [];
+  all.forEach(function (it, k) { it.target = targets[k] || null; });
+  var outs = all.map(function (it) { var o = outline(it), b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; o.forEach(function (q) { b.x0 = Math.min(b.x0, q[0]); b.y0 = Math.min(b.y0, q[1]); b.x1 = Math.max(b.x1, q[0]); b.y1 = Math.max(b.y1, q[1]); }); return { o: o, b: b }; });
+  var seen = all.map(function () { return 0; }), best = all.map(function () { return null; });
+  for (var gx = 0.25; gx < 100; gx += 0.5) for (var gy = 0.25; gy < 100; gy += 0.5) {
+    for (var k = all.length - 1; k >= 0; k--) {
+      var b = outs[k].b; if (gx < b.x0 || gx > b.x1 || gy < b.y0 || gy > b.y1 || !inside(outs[k].o, gx, gy)) continue;
+      seen[k]++; var it = all[k], d = Math.hypot(gx - it.x, gy - it.y);
+      if (!best[k] || d < best[k][2]) best[k] = [gx, gy, d];
+      break;
+    }
+  }
+  var keep = {}; all.forEach(function (it, k) { if (seen[k] >= 3) { keep[it.id] = 1; it.spot = [best[k][0], best[k][1]]; } });
+  p.items = p.items.filter(function (it) { return !it.label || keep[it.id]; });
+  var legend = [];
+  bookParts(p).forEach(function (it) {
+    var c = it.target; if (!c) { delete it.target; return; }
     if (legend.indexOf(c) < 0) legend.push(c);
-    it.target = c; it.num = legend.indexOf(c) + 1;
+    it.num = legend.indexOf(c) + 1;
   });
   p.legend = legend;
-  var parts = bookParts(p), best = parts.map(function () { return null; });
-  for (var gx = 1; gx < 100; gx += 1) for (var gy = 1; gy < 100; gy += 1) {
-    var k = partAt(p, gx, gy); if (k < 0) continue;
-    var it = parts[k], d = Math.hypot(gx - it.x, gy - it.y);
-    if (!best[k] || d < best[k][2]) best[k] = [gx, gy, d];
-  }
-  parts.forEach(function (it, k) { it.spot = best[k] ? [best[k][0], best[k][1]] : [it.x, it.y]; });
   return p;
 }
 function legendWords(p) { return (p.legend || []).map(function (c, i) { return (i + 1) + " is " + colorName(c); }).join(", "); }

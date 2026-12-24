@@ -124,7 +124,7 @@ function homePage(greet) {
   const cont = pic && pic.items.length ? btn("Keep " + (pic.book ? "coloring" : "drawing") + (pic.title ? ": " + pic.title : ""), () => pic.book ? coloringPage() : drawPage()) : null;
   const book = btn("Coloring book", bookListPage, "Pictures to color with the letter keys, with descriptions");
   page("home", NAME, [user ? p_("Hello, " + user + "!", "big") : null, p_("Draw with the keyboard or a touch screen, or describe what you want and press Draw It. When you are done, you hear what your picture shows."),
-    go, book, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"),
+    go, book, cont, btn("My drawings (" + s.pictures.length + ")", galleryPage, "Open, describe, or use a drawing as your wallpaper"), btn("Send a picture", sendChoosePage, "Send a picture to someone by email or text message"),
     btn("Settings", settingsPage), btn("Help", () => helpPage(() => homePage())), btn(user ? "Sign out" : "Sign in", () => signInPage())], cont || go, () => signInPage());
   say((greet ? greet + " " : "") + "Choose Draw a new picture, Coloring book" + (cont ? ", Keep " + (pic.book ? "coloring" : "drawing") : "") + ", or My drawings.", true);
 }
@@ -377,14 +377,42 @@ function signPage(after) {
   say("Sign your drawing. Your signature: " + (ni.value || "empty") + ". Type to change it, then press Enter.", true);
 }
 // ---- the coloring book: the arrow keys go from part to part, a letter colors the part
-const B = { part: 0, byNumber: false };
-function bookListPage() {
+const B = { part: 0, byNumber: false, back: null };
+function openBookPage(bp, back) { pic = newBookPicture(bp.id, B.byNumber); hist = new History(); B.part = 0; B.back = back || bookListPage; coloringPage(); }
+function byNumberBox() {
   const num = el("input", { type: "checkbox", id: "bynum" }); num.checked = B.byNumber;
   num.addEventListener("change", () => { B.byNumber = num.checked; say(B.byNumber ? "Color by number is on. Every part gets a number, and every number is a color." : "Color by number is off. Color it your own way.", true); });
-  const groups = BOOK_GROUPS.map(g => [h2(g), el("div", { cls: "choices" }, bookGroup(g).map(bp => btn(bp.title, () => { pic = newBookPicture(bp.id, B.byNumber); hist = new History(); B.part = 0; coloringPage(); }, bp.about)))]);
-  page("book", "Coloring book", [p_("Choose a picture to color. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."),
-    el("span", { cls: "pick" }, [num, el("label", { for: "bynum", text: "Color by number" })]), groups.flat(), btn("Back", () => homePage(), "Escape")], num, () => homePage());
-  say("Coloring book. " + BOOK.length + " pictures in " + BOOK_GROUPS.length + " groups: " + joinWords(BOOK_GROUPS) + ". First, the Color by number check box, " + (B.byNumber ? "on" : "off") + ". Then Tab to the pictures.", true);
+  return [num, el("span", { cls: "pick" }, [num, el("label", { for: "bynum", text: "Color by number" })])];
+}
+function bookListPage() {
+  const [num, box] = byNumberBox();
+  const [fl, find] = field("Find a picture (like horse running, princess or sunset)", "find");
+  const go = () => { const t = find.value.trim(); if (!t) { play("wrong"); say("Type what you want to color first.", true); find.focus(); return; } bookFindPage(t); };
+  find.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  const groups = BOOK_GROUPS.map(g => btn(bookGroupWords(g), () => bookGroupPage(g), BOOK_GROUP_ABOUT[g] || ""));
+  page("book", "Coloring book", [p_("Choose a group of pictures, or find one by name. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."),
+    box, fl, find, row([btn("Find", go), btn("Surprise me", () => { const bp = randomBookPage(); say(bp.title + ".", true); openBookPage(bp); }, "A picture chosen for you")]), h2("Groups"), el("div", { cls: "choices" }, groups), btn("Back", () => homePage(), "Escape")], num, () => homePage());
+  say("Coloring book. " + BOOK.length + " pictures in " + BOOK_GROUPS.length + " groups. First, the Color by number check box, " + (B.byNumber ? "on" : "off") + ". Then a box to find a picture, then the groups.", true);
+}
+function bookGroupPage(g, note) {
+  const items = bookGroupItems(g), back = () => bookGroupPage(g);
+  const [, box] = byNumberBox();
+  const list = items.map(x => x.page ? btn(x.page.title, () => openBookPage(x.page, back), x.page.about) : btn(bookItemWords(x), () => bookSetPage(g, x.set), "Pictures of the " + x.set.toLowerCase() + " in different positions"));
+  page("bookgroup", g, [p_(BOOK_GROUP_ABOUT[g] || ""), box, el("div", { cls: "choices" }, list), btn("Surprise me", () => openBookPage(randomBookPage(g), back)), btn("Back to the groups", bookListPage, "Escape")], list[0], bookListPage);
+  say(note || (g + ". " + items.length + " choices. Tab to choose one."), true);
+}
+function bookSetPage(g, set) {
+  const pages = bookSetPages(g, set), back = () => bookSetPage(g, set);
+  const [, box] = byNumberBox();
+  const list = pages.map(bp => btn(bp.title, () => openBookPage(bp, back), bp.about));
+  page("bookset", set, [p_(pages.length + " pictures of the " + set.toLowerCase() + ", each in a different position."), box, el("div", { cls: "choices" }, list), btn("Back to " + g, () => bookGroupPage(g), "Escape")], list[0], () => bookGroupPage(g));
+  say(set + ". " + pages.length + " pictures: " + joinWords(pages.map(bp => bp.title)) + ".", true);
+}
+function bookFindPage(text) {
+  const found = findBookPages(text), back = () => bookFindPage(text);
+  const list = found.slice(0, 60).map(bp => btn(bp.title, () => openBookPage(bp, back), bp.group + ". " + bp.about));
+  page("bookfind", "Pictures for \u201c" + text + "\u201d", [p_(found.length ? found.length + " pictures found" + (found.length > 60 ? ", showing the first 60." : ".") : "No pictures found. Try another word, like dog, castle or beach."), el("div", { cls: "choices" }, list), btn("Back to the coloring book", bookListPage, "Escape")], list[0], bookListPage);
+  say(found.length ? found.length + " pictures found for " + text + ". The first is " + found[0].title + "." : "No pictures found for " + text + ". Try another word.", true);
 }
 function bookPart() { return bookParts(pic)[B.part]; }
 function coloringPage(note) {
@@ -402,7 +430,7 @@ function coloringPage(note) {
     btn("Undo", bookUndo, "Control+Z"), btn("Redo", bookRedo, "Control+Y")]);
   const done = btn("I'm done", donePage, "Hear your picture, then save it"); done.className = "main";
   page("coloring", pic.title, [el("p", { id: "where", cls: "big", "aria-live": "off" }), cv, numbers ? h2("Numbers") : null, numbers, h2("Colors"), colors, moves,
-    row([done, btn("Sign my drawing", () => signPage(() => coloringPage("Back to coloring."))), btn("Save", () => savePic(true)), btn("Back to the coloring book", () => { if (user) savePic(false); bookListPage(); }, "Escape")])], cv, () => { if (user) savePic(false); bookListPage(); });
+    row([done, btn("Sign my drawing", () => signPage(() => coloringPage("Back to coloring."))), btn("Save", () => savePic(true)), btn("Back to the coloring book", () => { if (user) savePic(false); (B.back || bookListPage)(); }, "Escape")])], cv, () => { if (user) savePic(false); (B.back || bookListPage)(); });
   cv.addEventListener("keydown", bookKey);
   cv.addEventListener("pointerdown", e => {
     e.preventDefault(); cv.focus(); audioCtx();
@@ -450,7 +478,7 @@ function bookKey(e) {
     Home: () => goPart(0), End: () => goPart(n - 1), " ": () => say(partWords(pic, B.part), true), Enter: () => say(partWords(pic, B.part), true),
     Backspace: unpaint, Delete: unpaint, u: nextBlank, U: nextBlank, d: () => say(describeText(pic), true), D: () => say(describeText(pic), true),
     c: colorKeysSay, C: colorKeysSay,
-    Escape: () => { if (user) savePic(false); bookListPage(); }
+    Escape: () => { if (user) savePic(false); (B.back || bookListPage)(); }
   }[k];
   if (act) { e.preventDefault(); e.stopPropagation(); act(); return; }
   if (/^[1-9]$/.test(k)) {
@@ -479,7 +507,7 @@ function donePage(note) {
   play("done");
   page("done", "Your picture: " + kept.title, [el("section", { cls: "card", "aria-label": "What your picture shows" }, [p_(d.summary, "big"), el("ul", {}, d.lines.map(l => el("li", { text: l })))]),
     row([btn("Read it again", () => say(describeText(pic), true)), btn(pic.book ? "Keep coloring" : "Keep drawing", () => pic.book ? coloringPage() : drawPage()),
-      btn(pic.signature ? "Change my signature" : "Sign my drawing", () => signPage(() => donePage("")), "N"), btn("Save as a picture file", () => exportPng(pic)),
+      btn(pic.signature ? "Change my signature" : "Sign my drawing", () => signPage(() => donePage("")), "N"), btn("Save as a picture file", () => exportPng(pic)), btn("Send by email or text", () => sendPage(pic, () => donePage(""))),
       native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(pic)) : null,
       native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(pic)) : null,
       btn("My drawings", galleryPage), btn("Home", () => homePage())]),
@@ -499,12 +527,62 @@ function screenSize() { return [Math.max(1280, Math.round(screen.width * (window
 function wallpaper(p) { const [w, h] = screenSize(); const ok = native.setWallpaper(fileName(p) + ".png", pngData(p, w, h)); play(ok ? "saved" : "wrong"); say(ok ? "Your picture is now your wallpaper." : "The wallpaper could not be changed.", true); }
 function screensaver(p) { const [w, h] = screenSize(); const msg = native.setScreensaver(fileName(p) + ".png", pngData(p, w, h)); play("saved"); say(msg || "Your picture is in your screen saver.", true); }
 
+// ---- Sending a picture by email or text message ---------------------------------------------------------------
+function sendWords(p, withDescription) {
+  let body = "Here is my picture, " + (p.title || "my drawing") + ", made with " + NAME + ".";
+  if (withDescription) body += "\n\nWhat it shows: " + describeText(p);
+  return body;
+}
+function rememberTo(to) {
+  const sv = save(); if (!to) return; sv.sendTo = (sv.sendTo || []).filter(x => x.toLowerCase() !== to.toLowerCase()); sv.sendTo.unshift(to); sv.sendTo = sv.sendTo.slice(0, 8); persist();
+}
+function sendPage(p, back) {
+  const sv = save(), recent = sv.sendTo || [];
+  const [tl, to] = field("Send to: an email address or a phone number (you can leave it empty and choose in the next app)", "sendto", recent[0] || "", "text");
+  const msg = el("textarea", { id: "sendmsg", rows: "4" }); msg.value = sendWords(p, false);
+  const desc = el("input", { type: "checkbox", id: "senddesc" }); desc.checked = true;
+  const send = async kind => {
+    const who = to.value.trim(), body = desc.checked ? msg.value + "\n\nWhat it shows: " + describeText(p) : msg.value, subject = "My picture: " + (p.title || "a drawing");
+    if (kind === "email" && who && !/@/.test(who)) { play("wrong"); say("That does not look like an email address. It needs an @ sign. For a phone number, press Send by text message.", true); to.focus(); return; }
+    if (kind === "text" && who && !/^[+()0-9 .-]{3,}$/.test(who)) { play("wrong"); say("That does not look like a phone number. For an email address, press Send by email.", true); to.focus(); return; }
+    rememberTo(who);
+    const data = pngData(p, 1600, 1600), name = fileName(p) + ".png";
+    if (native && native.sendPicture) { const m = native.sendPicture(kind, who, subject, body, name, data); play("saved"); say(m || "Opening your " + (kind === "text" ? "messages" : "email") + " app.", true); return; }
+    try {
+      const bin = atob(data.split(",")[1]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], name, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: subject, text: body });
+        play("saved"); say("Sent to the app you chose.", true); return;
+      }
+    } catch (e) { if (e && e.name === "AbortError") { say("Not sent.", true); return; } }
+    // no sharing here: keep the picture file, then open the email or text app with the words
+    const a = el("a", { href: data, download: name }); document.body.appendChild(a); a.click(); a.remove();
+    const link = kind === "text" ? "sms:" + encodeURIComponent(who) + (/iPhone|iPad/.test(navigator.userAgent) ? "&" : "?") + "body=" + encodeURIComponent(body)
+      : "mailto:" + encodeURIComponent(who) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+    window.location.href = link;
+    play("saved"); say("The picture " + name + " is in your Downloads. Your " + (kind === "text" ? "messages" : "email") + " app is opening with the words. Attach the picture from your Downloads, then send it.", true);
+  };
+  const people = recent.map(r => btn(r, () => { to.value = r; say("Send to " + r + ".", true); to.focus(); }, "Use this address again"));
+  page("send", "Send " + (p.title || "my picture"), [p_("Send your picture to family and friends. It goes as a picture file, with your words and, if you like, the description of what it shows."),
+    tl, to, people.length ? h2("People you sent to") : null, people.length ? el("div", { cls: "choices" }, people) : null,
+    el("label", { for: "sendmsg", text: "Your message" }), msg, el("span", { cls: "pick" }, [desc, el("label", { for: "senddesc", text: "Add what the picture shows, so someone who cannot see it can hear it too" })]),
+    row([btn("Send by email", () => send("email")), btn("Send by text message", () => send("text")), btn("Back", back, "Escape")])], to, back);
+  say("Send " + (p.title || "your picture") + ". Type an email address or a phone number, or leave it empty. Then press Send by email or Send by text message.", true);
+}
+function sendChoosePage() {
+  const s = save();
+  const items = s.pictures.map(x => btn(pictureLine(x), () => sendPage(x, sendChoosePage), "Send this picture"));
+  page("sendchoose", "Send a picture", [items.length ? p_("Which picture do you want to send?") : p_("No pictures yet. Draw or color a picture first."), el("div", { cls: "choices" }, items), btn("Back", () => homePage(), "Escape")], items[0], () => homePage());
+  say(items.length ? "Send a picture. " + items.length + " pictures. Choose one." : "No pictures to send yet.", true);
+}
+
 // ---- My drawings -------------------------------------------------------------------------------------------------
 function galleryPage() {
   const s = save();
   const items = s.pictures.map((x, i) => {
     const open = btn(pictureLine(x), () => { pic = fixPicture(JSON.parse(JSON.stringify(x))); hist = new History(); if (pic.book) { B.part = 0; coloringPage("Opened " + x.title + "."); } else drawPage("Opened " + x.title + "."); });
-    return el("div", { cls: "mark" }, [open, row([btn("Describe", () => say(describeText(x), true)), btn("Save as a picture file", () => exportPng(x)),
+    return el("div", { cls: "mark" }, [open, row([btn("Describe", () => say(describeText(x), true)), btn("Save as a picture file", () => exportPng(x)), btn("Send", () => sendPage(x, galleryPage)),
       native && native.setWallpaper ? btn("Use as my wallpaper", () => wallpaper(x)) : null, native && native.setScreensaver ? btn("Use in my screen saver", () => screensaver(x)) : null,
       btn("Delete", () => { if (!confirm("Delete " + x.title + "?")) return; s.pictures.splice(i, 1); persist(); play("erase"); galleryPage(); say("Deleted " + x.title + ".", true); })])]);
   });

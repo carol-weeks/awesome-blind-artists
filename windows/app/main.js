@@ -41,6 +41,25 @@ ipcMain.on("setScreensaver", (e, name, data) => {
     e.returnValue = "Your picture is in " + path.dirname(file) + ". In the Screen Saver Settings that open now, choose Photos, press Settings, and choose that folder.";
   } catch (err) { e.returnValue = "The screen saver could not be changed."; }
 });
+// Send a picture. Email: Outlook gets a new message with the picture attached; without Outlook, the
+// email program opens with the words, and the folder with the picture opens so it can be attached.
+// Text messages need a phone, so the picture is saved for sending from the phone or Phone Link.
+ipcMain.on("sendPicture", (e, kind, to, subject, body, name, data) => {
+  let file;
+  try { file = writePng(name, data, "Sent"); } catch (err) { e.returnValue = "The picture could not be saved for sending."; return; }
+  if (kind === "text") {
+    shell.showItemInFolder(file);
+    e.returnValue = "A computer cannot send text messages by itself. Your picture is saved in " + path.dirname(file) + ", and that folder is open now. Send it from your phone, or with the Phone Link app if your phone is joined to this computer.";
+    return;
+  }
+  const ps = "$o = New-Object -ComObject Outlook.Application; $m = $o.CreateItem(0); $m.To = $env:AA_TO; $m.Subject = $env:AA_SUBJECT; $m.Body = $env:AA_BODY; $m.Attachments.Add($env:AA_FILE) | Out-Null; $m.Display()";
+  execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { env: Object.assign({}, process.env, { AA_TO: to || "", AA_SUBJECT: subject || "", AA_BODY: body || "", AA_FILE: file }), windowsHide: true }, err => {
+    if (!err) return;
+    shell.openExternal("mailto:" + encodeURIComponent(to || "") + "?subject=" + encodeURIComponent(subject || "") + "&body=" + encodeURIComponent(body || ""));
+    shell.showItemInFolder(file);
+  });
+  e.returnValue = "Your email program is opening with your words and the picture. If the picture is not attached, it is " + path.basename(file) + " in the folder " + path.dirname(file) + ": attach it from there. Then press Send.";
+});
 app.whenReady().then(() => {
   protocol.handle("app", req => {
     const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));

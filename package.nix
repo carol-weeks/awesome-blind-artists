@@ -5,7 +5,7 @@
 
 stdenv.mkDerivation {
   pname = "awesome-blind-artists";
-  version = "1.0.0";
+  version = "1.1.0";
   src = lib.cleanSource ./.;
   nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection ];
   buildInputs = [ gjs gtk3 at-spi2-core gsettings-desktop-schemas gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good ];
@@ -18,7 +18,7 @@ stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/awesome-blind-artists
     mkdir -p $d/www $d/linux $out/bin
-    cp www/drawing.js www/sounds.js $d/www/
+    cp www/drawing.js www/sounds.js www/bookkit.js www/animals.js www/animals2.js www/people.js www/scenes.js $d/www/
     cp linux/main.js linux/makesounds.js linux/speak_helper.py linux/app_voices.py $d/linux/
     cat > $out/bin/awesome-blind-artists <<SH
     #!${stdenv.shell}
