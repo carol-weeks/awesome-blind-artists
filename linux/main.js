@@ -19,7 +19,7 @@ const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, ".
 const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "scenes.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText })");
+  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText, bookAnimals, poseWords })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-blind-artists"]);
 // Profiles and drawings saved before the app was called awesome-blind-artists move to the new folder once.
@@ -547,8 +547,23 @@ class Win {
     const [list] = this.choiceList(NS.BOOK_GROUPS.map(g => [NS.bookGroupWords(g), () => this.bookGroupPage(g), NS.BOOK_GROUP_ABOUT[g] || ""]));
     this.back = () => this.homePage();
     this.page("book", "Coloring book", [this.label("Choose a group of pictures, or find one by name. Each picture is made of parts, like a roof, a door and the sun. The arrow keys go from part to part, and a letter colors the part you are on, like R for red."), num, fbox,
-      this.row([this.button("F_ind", go), this.button("_Surprise me", () => { const bp = NS.randomBookPage(); this.openBookPage(bp); }, "A picture chosen for you")]), this.label("Groups", "heading", true), list, this.button("_Back", () => this.homePage(), "Escape")], num);
+      this.row([this.button("F_ind", go), this.button("_Surprise me", () => { const bp = NS.randomBookPage(); this.openBookPage(bp); }, "A picture chosen for you")]),
+      this.button("Choose an _animal and position", () => this.animalPosePage(), "Pick any animal from a list, then the position you want"), this.label("Groups", "heading", true), list, this.button("_Back", () => this.homePage(), "Escape")], num);
     this.say("Coloring book. " + NS.BOOK.length + " pictures in " + NS.BOOK_GROUPS.length + " groups. First, the Color by number check box, " + (this.byNumber ? "on" : "off") + ". Then a box to find a picture, then the groups.", true);
+  }
+  animalPosePage(setIndex, poseIndex) {
+    const animals = NS.bookAnimals(), ai = Math.max(0, Math.min(animals.length - 1, setIndex || 0)), cur = animals[ai];
+    const aCombo = new Gtk.ComboBoxText(); animals.forEach(a => aCombo.append_text(a.set + " (" + a.group + ")")); aCombo.set_active(ai); this.name(aCombo, "Animal");
+    const pCombo = new Gtk.ComboBoxText(); cur.pages.forEach(bp => pCombo.append_text(NS.poseWords(bp))); pCombo.set_active(Math.max(0, Math.min(cur.pages.length - 1, poseIndex || 0))); this.name(pCombo, "Position");
+    aCombo.connect("changed", () => { const k = aCombo.get_active(); if (k < 0 || k === ai) return; this.animalPosePage(k, 0); this.aCombo.grab_focus(); this.say(animals[k].set + ". " + animals[k].pages.length + " positions. Tab to choose the position.", true); });
+    pCombo.connect("changed", () => { const bp = cur.pages[pCombo.get_active()]; if (bp) this.say(NS.poseWords(bp) + ". " + bp.about, true); });
+    const lab = (text, w) => { const l = Gtk.Label.new_with_mnemonic(text); l.set_mnemonic_widget(w); l.set_xalign(0); const b = new Gtk.Box({ spacing: 8 }); b.pack_start(l, false, false, 0); b.pack_start(w, true, true, 0); return b; };
+    const go = () => { const pi = pCombo.get_active(); this.openBookPage(cur.pages[pi], () => this.animalPosePage(ai, pi)); };
+    this.aCombo = aCombo; this.pCombo = pCombo; this.colorIt = go;
+    this.back = () => this.bookListPage();
+    this.page("animalpose", "Choose an animal and position", [this.label(animals.length + " animals and characters, each in different positions. Choose the animal, then the position, then press Color it."), lab("_Animal:", aCombo), lab("_Position:", pCombo), this.byNumberBox(),
+      this.row([this.button("_Color it", go), this.button("_Back to the coloring book", () => this.bookListPage(), "Escape")])], aCombo);
+    if (setIndex === undefined) this.say("Choose an animal and position. First the animal list, now " + cur.set + ". Then the position list. Then Color it.", true);
   }
   bookGroupPage(g) {
     const items = NS.bookGroupItems(g), back = () => this.bookGroupPage(g);
@@ -880,6 +895,13 @@ function selfTest(w) {
   key("Escape"); if (w.pageId !== "bookfind") return fail("Escape goes back to the found pictures: " + w.pageId);
   w.bookListPage(); w.pic = NS.newBookPicture("princess-rosalie-in-the-garden", true); w.hist = new NS.History(); w.bookAt = 0; w.coloringPage();
   key("1"); if (w.status.get_text().indexOf("now. That's the right color for number 1!") < 0) return fail("princess by number: " + w.status.get_text());
+  // choosing an animal and its position from two lists
+  w.animalPosePage(); if (w.pageId !== "animalpose") return fail("animal and position page");
+  const bi = NS.bookAnimals().findIndex(a => a.set === "Beagle"); w.aCombo.set_active(bi);
+  if (w.status.get_text().indexOf("Beagle. 4 positions") !== 0) return fail("choose the animal: " + w.status.get_text());
+  w.pCombo.set_active(2); if (w.status.get_text().indexOf("Sitting.") !== 0) return fail("choose the position: " + w.status.get_text());
+  w.colorIt(); if (w.pageId !== "coloring" || w.pic.book !== "beagle-sitting") return fail("color it: " + w.pic.book);
+  key("Escape"); if (w.pageId !== "animalpose" || w.pCombo.get_active() !== 2) return fail("back to the lists");
   // sending (faked: the commands are written down, not run)
   w.sendPage(drawn, () => w.homePage()); if (w.pageId !== "send") return fail("send page");
   w.sendToEntry.set_text("nope"); w.sendEmail(); if (w.status.get_text().indexOf("does not look like an email") < 0) return fail("bad email: " + w.status.get_text());
