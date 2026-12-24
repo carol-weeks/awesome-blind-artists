@@ -2,7 +2,7 @@
 Type=Application
 Name=Awesome Blind Artists
 Comment=Draw with a keyboard or a touch screen, or describe what to draw, and hear what your picture shows. For blind and sighted artists.
-Exec=awesome-artists
+Exec=awesome-blind-artists
 Icon=org.sona.AwesomeArtists
 Terminal=false
 Categories=Graphics;Education;

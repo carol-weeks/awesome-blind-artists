@@ -93,10 +93,10 @@ Artists can sign every drawing.
 
 ## Get it
 
-- **Linux:** with Nix: `nix-build`, then `result/bin/awesome-artists`.
-- **Windows:** AwesomeArtists-Setup.exe on the [release page](https://github.com/sona-groop/awesome-artists/releases).
+- **Linux:** with Nix: `nix-build`, then `result/bin/awesome-blind-artists`.
+- **Windows:** AwesomeArtists-Setup.exe on the [release page](https://github.com/sona-groop/awesome-blind-artists/releases).
 - **Android:** AwesomeArtists.apk on the release page.
-- **iPhone, iPad and any web browser:** https://sona-groop.github.io/awesome-artists/ (add it to the Home Screen).
+- **iPhone, iPad and any web browser:** https://sona-groop.github.io/awesome-blind-artists/ (add it to the Home Screen).
 
 ## For developers
 
