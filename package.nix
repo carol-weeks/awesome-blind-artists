@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Awesome Blind Artists. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 { lib, stdenv, gjs, gtk3, gobject-introspection, wrapGAppsHook3, gst_all_1, at-spi2-core
-, gsettings-desktop-schemas, python3, espeak-ng, procps }:
+, gsettings-desktop-schemas, python3, espeak-ng, procps, curl }:
 
 stdenv.mkDerivation {
   pname = "awesome-blind-artists";
@@ -30,7 +30,7 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
   preFixup = ''
-    gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ python3 espeak-ng procps gjs ]})
+    gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ python3 espeak-ng procps gjs curl ]})
   '';
   meta = {
     description = "Awesome Blind Artists: draw with a keyboard or a touch screen, or describe what to draw, and hear what your picture shows";

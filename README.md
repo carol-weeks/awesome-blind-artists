@@ -95,7 +95,8 @@ Send a picture to family and friends by email or text message. Press Send when y
 
 - Android phone: your email app or messages app opens with the picture attached.
 - iPhone and web browsers: the share menu opens, so you can choose Mail or Messages. Where there is no share menu, the picture is downloaded and your email or messages app opens with your words.
-- Linux: your email program opens with the picture attached (Postroom cannot take attachments from other programs yet, so you are told where the picture is). Text messages go through your phone with KDE Connect.
+- Linux: the app sends the email itself. No email program and no phone are needed, and the picture shows right inside the message. The first time, it asks which email address to send from and its password (for Gmail, an app password from myaccount.google.com/apppasswords). You can change or remove it in Settings, Email for sending pictures. The password stays on your computer in ~/.config/awesome-blind-artists/email.json, which only you can read.
+- Linux text messages, free and with no phone: choose the person's phone company. Verizon (until March 2027, when Verizon ends it) and Google Fi phones get a picture text that the app sends through your email. The other phone companies (AT&T, T-Mobile and others) closed that free service, so the app offers to email the picture instead. If you pair your own phone with KDE Connect over Wi-Fi, choose My own phone and it sends the text.
 - Windows: Outlook opens a new message with the picture attached; without Outlook, your email program opens and the folder with the picture opens too. Text messages need a phone, so the picture is saved for you to send from your phone.
 
 ## Wallpaper and screen saver
