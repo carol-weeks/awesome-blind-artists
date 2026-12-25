@@ -56,12 +56,15 @@ function saveMail(m) {
   GLib.file_set_contents(MAIL_FILE, "{}"); GLib.chmod(MAIL_FILE, 0o600);   // private before the password goes in
   GLib.file_set_contents(MAIL_FILE, JSON.stringify(m)); GLib.chmod(MAIL_FILE, 0o600);
 }
+// Phone companies that still turn an email into a picture text, free (others closed theirs: AT&T in June 2025, T-Mobile in 2024).
+const TEXT_GATEWAYS = { verizon: ["Verizon", "vzwpix.com"], fi: ["Google Fi", "msg.fi.google.com"] };
+function phoneDigits(s) { let d = String(s || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "1") d = d.slice(1); return d; }
 const isEmail = s => /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(String(s || "").trim());
 function mailWords(s) { return /^[\x20-\x7e]*$/.test(s) ? s : "=?UTF-8?B?" + GLib.base64_encode(new TextEncoder().encode(s)) + "?="; }
 function b64lines(bytes) { return GLib.base64_encode(bytes).replace(/.{76}/g, "$&\r\n"); }
 function htmlText(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 // One email with the picture shown inside the message itself (not only as a file to open), and the words also as plain text.
-function buildMail(from, to, subject, words, alt, pngBytes, fileName) {
+function buildMail(from, to, subject, words, alt, pngBytes, fileName, simple) {
   const id = GLib.uuid_string_random(), cid = "picture-" + id + "@awesome-blind-artists";
   const b1 = "aba-alt-" + id, b2 = "aba-rel-" + id;
   const dt = GLib.DateTime.new_now_local(), DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -69,7 +72,13 @@ function buildMail(from, to, subject, words, alt, pngBytes, fileName) {
   const enc = s => b64lines(new TextEncoder().encode(s));
   const html = "<!DOCTYPE html><html><body>" + words.split(/\n/).map(l => l ? "<p>" + htmlText(l) + "</p>" : "").join("") +
     '<p><img src="cid:' + cid + '" alt="' + htmlText(alt) + '" style="max-width:100%;height:auto"></p></body></html>';
-  return ["From: " + from, "To: " + to, "Subject: " + mailWords(subject), "Date: " + date, "Message-ID: <" + id + "@awesome-blind-artists>", "MIME-Version: 1.0",
+  const head = ["From: " + from, "To: " + to, "Subject: " + mailWords(subject), "Date: " + date, "Message-ID: <" + id + "@awesome-blind-artists>", "MIME-Version: 1.0"];
+  if (simple)   // a picture text through the phone company: plain words and the picture, nothing else
+    return head.concat(['Content-Type: multipart/mixed; boundary="' + b1 + '"', "",
+      "--" + b1, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", enc(words), "",
+      "--" + b1, 'Content-Type: image/png; name="' + fileName + '"', "Content-Transfer-Encoding: base64", 'Content-Disposition: inline; filename="' + fileName + '"', "", b64lines(pngBytes), "",
+      "--" + b1 + "--", ""]).join("\r\n");
+  return [...head,
     'Content-Type: multipart/alternative; boundary="' + b1 + '"', "",
     "--" + b1, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", enc(words), "",
     "--" + b1, 'Content-Type: multipart/related; boundary="' + b2 + '"', "",
@@ -778,30 +787,49 @@ class Win {
       const path = file(); if (!path) return; remember(who);
       this.sendMail(who, "My picture: " + (pic.title || "a drawing"), words(), NS.describeText(pic), path);
     };
+    const [hbox, how] = this.combo("Their _phone company:", [
+      ["verizon", "Verizon (free, sent from your email, until March 2027)"],
+      ["fi", "Google Fi (free, sent from your email)"],
+      ["other", "Another phone company (AT&T, T-Mobile and others)"],
+      ["phone", "My own phone, paired with KDE Connect over Wi-Fi"]], sv.textBy || "verizon", id => {
+        sv.textBy = id; this.persist();
+        this.say(id === "other" ? "Other phone companies no longer take free picture texts from a computer. The app can email the picture instead." : id === "phone" ? "Your own phone sends the text. It must be paired with KDE Connect and on the same Wi-Fi." : TEXT_GATEWAYS[id][0] + ". The app sends the picture text for free through your email.", true);
+      }, "Free picture texts from a computer, with no phone, only reach Verizon and Google Fi phones");
     const text = () => {
-      const who = to.get_text().trim();
+      const who = to.get_text().trim(), by = how.get_active_id() || "verizon";
       if (!/^[+()0-9 .-]{3,}$/.test(who)) { this.fx.play("wrong"); this.say(who ? "That does not look like a phone number. For an email address, press Send by email." : "Type the phone number to send the text message to.", true); to.grab_focus(); return; }
+      if (by === "other") { this.fx.play("wrong"); this.say("Free picture texts from a computer only reach Verizon and Google Fi phones now. The other phone companies closed that service. Type the person's email address instead and press Send by email, and they can see the picture on their phone. If they use Verizon or Google Fi, choose it as their phone company.", true); how.grab_focus(); return; }
+      if (by !== "phone") {
+        const d = phoneDigits(who);
+        if (d.length !== 10) { this.fx.play("wrong"); this.say("Type the whole 10 digit phone number, with the area code, like 555 123 4567.", true); to.grab_focus(); return; }
+        if (!loadMail()) { this.mailSetupPage(() => this.sendPage(pic, back), "Picture texts go out through your email. Before the first one, tell the app which email address to send from. You only do this once."); return; }
+        let path; try { path = writePng(pic, this.pngPath(pic, "-text"), 800, 800); } catch (e) { this.fx.play("wrong"); this.say("The picture could not be saved. (" + e.message + ")", true); return; }
+        remember(who);
+        this.sendMail(d + "@" + TEXT_GATEWAYS[by][1], "My picture", words(), NS.describeText(pic), path,
+          "Sent! " + TEXT_GATEWAYS[by][0] + " is passing your picture text to " + who + ". It can take a few minutes. If it never comes, send it by email instead.", true);
+        return;
+      }
       const path = file(); if (!path) return; remember(who);
       this.say("Looking for your phone.", true);
       this.run(["kdeconnect-cli", "-a", "--id-only"], (ok, out) => {
         const id = (out || "").split("\n").map(x => x.trim()).filter(x => /^[A-Za-z0-9_-]+$/.test(x))[0];
-        if (!ok || !id) { this.fx.play("wrong"); this.say("Texting from this computer needs your phone joined with KDE Connect, and turned on nearby. Set up KDE Connect on your phone and this computer, then try again. The picture is saved as " + path + ", so you can also send it from your phone.", true); return; }
+        if (!ok || !id) { this.fx.play("wrong"); this.say("No phone is paired with this computer. Choose their phone company instead if it is Verizon or Google Fi, or send the picture by email. The picture is saved as " + path + ".", true); return; }
         this.run(["kdeconnect-cli", "-d", id, "--send-sms", words(), "--destination", who, "--attachment", GLib.filename_to_uri(path, null)], ok2 => {
           this.fx.play(ok2 ? "saved" : "wrong");
           this.say(ok2 ? "Your phone is sending the picture to " + who + " as a text message." : "Your phone could not send the text message. The picture is saved as " + path + ".", true);
         });
       });
     };
-    this.sendEmail = email; this.sendText = text; this.sendToEntry = to;
+    this.sendEmail = email; this.sendText = text; this.sendToEntry = to; this.sendHow = how;
     const widgets = [this.label("Send your picture to family and friends. By email, the app sends it for you, and the picture shows right inside the message, with your words and, if you like, the description of what it shows."), tbox];
     if (recent.length) { widgets.push(this.label("People you sent to", "heading", true)); const [list] = this.choiceList(recent.map(r => [r, () => { to.set_text(r); to.grab_focus(); this.say("Send to " + r + ".", true); }, "Use this address again"])); widgets.push(list); }
-    widgets.push(mbox, desc, this.row([this.button("Send by _email", email), this.button("Send by te_xt message", text), this.button("_Back", back, "Escape")]));
+    widgets.push(mbox, desc, hbox, this.row([this.button("Send by _email", email), this.button("Send by te_xt message", text), this.button("_Back", back, "Escape")]));
     this.back = back;
     this.page("send", "Send " + this.plain(pic.title || "my picture"), widgets, to);
     this.say("Send " + (pic.title || "your picture") + ". Type an email address or a phone number. Then press Send by email or Send by text message.", true);
   }
   // Sends one email through the account's own mail server with curl. The password goes to curl on its input, never on its command line.
-  sendMail(who, subject, words, alt, path, after) {
+  sendMail(who, subject, words, alt, path, after, simple) {
     const m = loadMail(); if (!m) return;
     let msgPath = null;
     try {
@@ -810,7 +838,7 @@ class Win {
       const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "awesome-blind-artists"]); GLib.mkdir_with_parents(dir, 0o700);
       msgPath = GLib.build_filenamev([dir, "outgoing-" + GLib.uuid_string_random() + ".eml"]);
       GLib.file_set_contents(msgPath, ""); GLib.chmod(msgPath, 0o600);
-      GLib.file_set_contents(msgPath, buildMail(m.address, who, subject, words, alt, png, name));
+      GLib.file_set_contents(msgPath, buildMail(m.address, who, subject, words, alt, png, name, simple));
     } catch (e) { this.fx.play("wrong"); this.say("The email could not be made. (" + e.message + ")", true); return; }
     const port = +m.port || 587, url = (port === 465 ? "smtps://" : "smtp://") + m.server + ":" + port;
     const q = x => '"' + String(x).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
@@ -1019,7 +1047,15 @@ function selfTest(w) {
   const html = new TextDecoder().decode(GLib.base64_decode(htmlPart.replace(/\r\n/g, "")));
   if (!/<img src="cid:picture-[^"]+" alt="[^"]+"/.test(html)) return fail("picture inside the message: " + html);
   w.settingsPage(); w.mailSetupPage(() => w.settingsPage()); if (w.mailAddr.get_text() !== "me@gmail.com") return fail("setup page shows the address");
-  w.sendToEntry.set_text("555 123 4567"); w.sendText(); if (w.status.get_text().indexOf("Your phone is sending the picture to 555 123 4567") !== 0) return fail("text: " + w.status.get_text());
+  w.sendPage(drawn, () => w.homePage());
+  w.sendHow.set_active_id("verizon"); w.sendToEntry.set_text("555 123"); w.sendText(); if (w.status.get_text().indexOf("Type the whole 10 digit") !== 0) return fail("short number: " + w.status.get_text());
+  w.sendToEntry.set_text("+1 (555) 123-4567"); w.sendText(); if (w.status.get_text().indexOf("Sent! Verizon is passing your picture text to +1 (555) 123-4567") !== 0) return fail("Verizon text: " + w.status.get_text());
+  const textLog = readText(GLib.getenv("AWESOME_ARTISTS_FAKE_SEND")), textMail = readText(GLib.getenv("AWESOME_ARTISTS_FAKE_SEND") + ".mail");
+  if (textLog.indexOf('"--mail-rcpt","5551234567@vzwpix.com"') < 0 || !/^To: 5551234567@vzwpix\.com\r$/m.test(textMail) || textMail.indexOf("multipart/mixed") < 0 || textMail.indexOf("text/html") >= 0) return fail("Verizon picture text: " + textMail.slice(0, 500));
+  w.sendHow.set_active_id("fi"); w.sendText(); if (readText(GLib.getenv("AWESOME_ARTISTS_FAKE_SEND")).indexOf('"5551234567@msg.fi.google.com"') < 0) return fail("Google Fi text");
+  w.sendHow.set_active_id("other"); w.sendText(); if (w.status.get_text().indexOf("Free picture texts from a computer only reach Verizon and Google Fi") !== 0) return fail("other company: " + w.status.get_text());
+  w.sendHow.set_active_id("phone"); w.sendToEntry.set_text("555 123 4567"); w.sendText(); if (w.status.get_text().indexOf("Your phone is sending the picture to 555 123 4567") !== 0) return fail("text: " + w.status.get_text());
+  w.sendHow.set_active_id("verizon");
   w.sendChoosePage(); if (w.pageId !== "sendchoose") return fail("choose a picture to send");
   w.pic = drawn;
   w.donePage(); if (w.pageId !== "done") return fail("done page");
