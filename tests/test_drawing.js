@@ -126,8 +126,8 @@ for (const bp of NS.BOOK) {
 ok(NS.BOOK_GROUPS.every(g => NS.bookGroup(g).length >= 3 && NS.BOOK_GROUP_ABOUT[g]), "groups: " + NS.BOOK_GROUPS.map(g => g + " " + NS.bookGroup(g).length).join(", "));
 ok(NS.bookGroup("Princesses").length >= 20 && NS.bookGroup("Nature and scenes").length >= 30 && NS.bookGroup("Wild animals").length >= 150, "big groups");
 for (const set of ["Beagle", "Fox Lab Mix", "Horse", "Elephant"]) { const g = NS.BOOK.find(b => b.set === set).group; ok(NS.bookSetPages(g, set).length >= 3, set + " in different positions"); }
-for (const c of ["Plum Dandy", "Marigold Dash", "Minty Scoop", "Boomer Bluff", "Pebble"]) ok(NS.bookSetPages("Race car friends", c).length === 8, c + " in eight positions");
-ok(NS.bookGroup("Party game friends").length >= 18 && NS.bookGroup("Kind little friends").every(b => /The kind thought: /.test(b.about)) && NS.bookGroup("Native American heritage").length >= 25, "the four new books");
+for (const c of ["Plum Dandy", "Marigold Dash", "Minty Scoop", "Boomer Bluff", "Pebble", "Paige Shelby", "Flurry", "Whisk", "Tamarind", "Dozy Loaf", "Halo"]) ok(NS.bookSetPages("Race car friends", c).length === 8, c + " in eight positions");
+ok(NS.bookGroup("Party game friends").length >= 40 && NS.bookSetPages("Race car friends", "Pinwheel Town").length === 6 && NS.bookGroup("Kind little friends").every(b => /The kind thought: /.test(b.about)) && NS.bookGroup("Native American heritage").length >= 25, "the four new books");
 ok(NS.findBookPages("horse running").map(b => b.id).indexOf("horse-running") === 0 && NS.findBookPages("sunset").length >= 2 && NS.findBookPages("zzzz").length === 0, "finding pictures");
 ok(NS.bookGroupItems("Pets").some(x => x.set === "Beagle" && x.pages.length === 4), "sets in a group");
 ok(NS.BOOK.indexOf(NS.randomBookPage("Dinosaurs")) >= 0 && NS.randomBookPage("Dinosaurs").group === "Dinosaurs", "surprise me");
