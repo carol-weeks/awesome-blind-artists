@@ -6,12 +6,14 @@
 const NAME = "Awesome Blind Artists";
 const $ = id => document.getElementById(id);
 const native = window.AppNative || null;
+const PIPER = !!(native && native.make);      // Windows and Android make Piper voices; a web page uses the device's voice
+if (PIPER) AAVoice.setup(native);
 const KEY = "awesomeartists";
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.users) return v; } catch (e) { /* none yet */ } return { last: null, users: {} }; }
 const P = load();
 function persist() { if (!user) return; try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { say("Could not save. The storage for this app may be full.", true); } }
-const DEFAULTS = { speech: true, rate: 1, sounds: true, effectsVolume: 70, tones: true, big: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
-function fillSettings(s) { s = s || {}; for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k]; return s; }
+const DEFAULTS = { speech: true, voice: "kristin", rate: 1, sounds: true, effectsVolume: 70, tones: true, big: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
+function fillSettings(s) { s = s || {}; for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k]; if (!AAVoice.VOICES[s.voice]) s.voice = "kristin"; return s; }
 let user = null, S = fillSettings({}), guestSave = newSave();
 const prof = () => user ? P.users[user] : null;
 function save() { const p = prof(); if (!p) { guestSave = fixSave(guestSave); return guestSave; } p.save = fixSave(p.save); return p.save; }
@@ -27,9 +29,10 @@ function say(text, urgent) {
   if (!text) return;
   alt = !alt; $("status").textContent = text + (alt ? "" : " ");
   if (!S.speech) return;
-  if (native && native.speak) native.speak(text, S.rate, !!urgent);
+  if (PIPER) AAVoice.say(text, !!urgent, S.rate, S.voice);
   else if (window.speechSynthesis) { if (urgent) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = S.rate; u.lang = "en-US"; speechSynthesis.speak(u); }
 }
+function hush() { if (PIPER) AAVoice.stop(); else if (window.speechSynthesis) speechSynthesis.cancel(); }
 let ac = null; const buffers = {};
 function audioCtx() {
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SK.SOUND_RATE }); } catch (e) { try { ac = new AudioContext(); } catch (e2) { ac = null; } } }
@@ -605,8 +608,9 @@ function galleryPage() {
 
 // ---- Settings and help -----------------------------------------------------------------------------------------------
 function settingsPage() {
-  const check = (label, k, desc) => { const b = btn(label + ": " + (S[k] ? "on" : "off"), () => { S[k] = !S[k]; persist(); applyLooks(); settingsPage(); say(label + " " + (S[k] ? "on." : "off."), true); }, desc); b.setAttribute("aria-pressed", S[k] ? "true" : "false"); return b; };
+  const check = (label, k, desc) => { const b = btn(label + ": " + (S[k] ? "on" : "off"), () => { S[k] = !S[k]; if (!S.speech) hush(); persist(); applyLooks(); settingsPage(); say(label + " " + (S[k] ? "on." : "off."), true); }, desc); b.setAttribute("aria-pressed", S[k] ? "true" : "false"); return b; };
   page("settings", "Settings", [check("The app's voice", "speech", "Says what happens. Turn it off if your screen reader reads enough"),
+    PIPER ? select("Who talks", "s_voice", Object.entries(AAVoice.VOICES), S.voice, v => { S.voice = v; persist(); say("Hello, my name is " + AAVoice.VOICES[v].split(",")[0] + ". I will read to you.", true); }) : null,
     row([btn("Voice slower", () => { S.rate = Math.max(0.5, Math.round((S.rate - 0.1) * 10) / 10); persist(); say("Voice speed " + S.rate + ".", true); }), btn("Voice faster", () => { S.rate = Math.min(2.5, Math.round((S.rate + 0.1) * 10) / 10); persist(); say("Voice speed " + S.rate + ".", true); })]),
     check("Sound effects", "sounds"), check("Pen tones (high at the top, left and right in your ears)", "tones"), check("Large text", "big"), check("High contrast", "contrast"), btn("Back", () => homePage())], null, () => homePage());
   say("Settings.", true);
@@ -625,5 +629,5 @@ document.addEventListener("keydown", e => {
 });
 // The Android app calls these.
 window.appBack = () => { if (backFn) { backFn(); return true; } return false; };
-window.appPause = () => { if (pic && pic.items.length && user) savePic(false); persist(); };
+window.appPause = () => { hush(); if (pic && pic.items.length && user) savePic(false); persist(); };
 window.addEventListener("DOMContentLoaded", () => { window.addEventListener("pagehide", () => window.appPause()); signInPage(true); });

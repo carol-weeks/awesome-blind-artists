@@ -3,7 +3,7 @@
 // that describe a picture. Shared by the Linux app (GJS) and the phone, Windows and web app.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
-var VERSION = "1.3.0";
+var VERSION = "1.4.0";
 var SK = SonaSoundKit();
 var PAGE = 100;            // the page is 100 by 100; 0,0 is the top left corner
 var STEP = 2, BIG_STEP = 10;
