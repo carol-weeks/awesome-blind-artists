@@ -18,7 +18,7 @@ const HERE = GLib.path_get_dirname(System.programPath || System.programInvocatio
 const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "scenes.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "newbooks.js", "scenes.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText, bookAnimals, poseWords })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-blind-artists"]);

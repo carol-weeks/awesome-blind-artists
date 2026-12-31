@@ -3,16 +3,21 @@
 // Every picture is original. A picture is made of named parts, each a closed outline, so it can be
 // colored with the keyboard and described in words. These tools build outlines (ovals, thick lines,
 // bumpy and spiky shapes), put a figure in its place on the page, and add finished pages to the book.
-// Loaded after drawing.js and before animals.js, people.js and scenes.js.
+// Loaded after drawing.js and before animals.js, people.js, newbooks.js and scenes.js.
 
 // The groups of the book, in the order they are shown.
-var BOOK_GROUPS = ["Princesses", "Princes", "Cartoon friends", "Storybooks and movie classics", "Pets", "Farm animals", "Wild animals",
+var BOOK_GROUPS = ["Princesses", "Princes", "Cartoon friends", "Race car friends", "Party game friends", "Kind little friends",
+  "Native American heritage", "Storybooks and movie classics", "Pets", "Farm animals", "Wild animals",
   "Birds", "Sea animals", "Bugs and crawly things", "Reptiles and frogs", "Dinosaurs", "Nature and scenes", "Things that go",
   "Food and treats", "Places", "Fun and play"];
 var BOOK_GROUP_ABOUT = {
   "Princesses": "Princesses from fairy tales and new ones, in gowns and crowns, with castles, pets and coaches.",
   "Princes": "Princes with capes, crowns, horses, castles and a friendly dragon.",
   "Cartoon friends": "Cartoon characters made for Sona: Biscuit the Mystery Pup, Pip the Songbird, Jasper Jackrabbit, Patch and Button and more.",
+  "Race car friends": "Plum Dandy, Marigold Dash, Minty Scoop, Boomer Bluff and Pebble: race cars with headlight eyes and bumper smiles, racing, jumping, climbing, sleeping and more.",
+  "Party game friends": "Lantern Lake, a make-believe party board game with a red panda, a badger, a wombat and a firefly, and their silly races.",
+  "Kind little friends": "Four small friends, Posy, Theo, Imani and Wren, being kind. Every page has a kind thought.",
+  "Native American heritage": "Homes, canoes, gardens, crafts, music, games and animals from many Native American nations. Each page names the nation it comes from.",
   "Storybooks and movie classics": "Characters from old storybooks that are free for everyone and were made into many movies, like Peter Rabbit, Alice, Dorothy and Pinocchio, and a night at the movies.",
   "Pets": "Dogs, cats, bunnies, hamsters and other pets, each in different positions.",
   "Farm animals": "Horses, cows, pigs, sheep, goats and more, standing, running, eating and resting.",
@@ -202,6 +207,9 @@ function bkScene(kind, side) {
 // ---- Making a page -----------------------------------------------------------------------------------------
 // o: { id, title, about, group, set, parts: [ {label, where, pts, color} ... ] } in drawing order.
 // Labels must be different; a second part with the same label gets a number.
+var BK_BY_AREA = false;     // set by newbooks.js: the color covering the least of the page is the one that changes
+function bkArea(pts) { var a = 0; for (var i = 0; i < pts.length; i++) { var p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a / 2); }
+function bkColorGap(a, b) { var x = colorHex(a), y = colorHex(b), d = 0; for (var i = 1; i < 7; i += 2) d += Math.pow(parseInt(x.substr(i, 2), 16) - parseInt(y.substr(i, 2), 16), 2); return d; }
 function bkMake(o) {
   var seen = {}, parts = [], nums = [];
   o.parts.forEach(function (q) {
@@ -213,6 +221,13 @@ function bkMake(o) {
   // color by number uses the keys 1 to 9, so a page has at most nine colors: the least used colors
   // are changed to a close color that is already on the page
   var near = { lightgreen: "green", lightblue: "blue", pink: "red", purple: "blue", orange: "yellow", gray: "white", brown: "orange", white: "gray", black: "gray", yellow: "orange", red: "pink", green: "lightgreen", blue: "lightblue" };
+  for (var g2 = 0; BK_BY_AREA && g2 < 14; g2++) {
+    var area = {}; nums.forEach(function (c, i) { area[c] = (area[c] || 0) + bkArea(parts[i][3]); });
+    var have = Object.keys(area); if (have.length <= 9) break;
+    have.sort(function (a, b) { return area[a] - area[b]; });
+    var small = have[0], close = have.slice(1).sort(function (a, b) { return bkColorGap(small, a) - bkColorGap(small, b); })[0];
+    nums = nums.map(function (c) { return c === small ? close : c; });
+  }
   for (var guard = 0; guard < 20; guard++) {
     var count = {}; nums.forEach(function (c) { count[c] = (count[c] || 0) + 1; });
     var used = Object.keys(count); if (used.length <= 9) break;

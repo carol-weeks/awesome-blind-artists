@@ -35,11 +35,15 @@ Use the up and down arrows, then Enter, or press the choice's number. Escape goe
 
 ## Coloring book
 
-A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are almost 800 original pictures in 17 groups:
+A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are almost 900 original pictures in 21 groups:
 
 - Princesses: new princesses and ones from old fairy tales, like Cinderella at the ball, Snow White, Sleeping Beauty, Rapunzel, the Princess and the Pea, the Frog Prince, the Little Mermaid, the Snow Queen and Thumbelina.
 - Princes: princes with swords, shields, capes, horses, a friendly dragon, and the Prince and the Pauper.
 - Cartoon friends: the Sona Toon School cast, like Biscuit the Mystery Pup, Pip the Songbird, Jasper Jackrabbit, Patch and Button, Professor Hoot and Melody Mouse.
+- Race car friends: Plum Dandy, Marigold Dash, Minty Scoop, Boomer Bluff and Pebble, five new race cars, each in eight positions: racing, jumping off a ramp, doing a wheelie, climbing a hill, splashing in the mud, sleeping, smiling at you and winning.
+- Party game friends: Lantern Lake, a new make-believe party board game, with a red panda, a badger, a wombat and a firefly.
+- Kind little friends: four new small friends, Posy, Theo, Imani and Wren, being kind. Every page has a kind thought.
+- Native American heritage: homes, canoes, gardens, pottery, weaving, beadwork, baskets, music, games and animals. Each page names the nation it comes from. The patterns are new, and sacred things are left out on purpose.
 - Storybooks and movie classics: characters from old storybooks that are free for everyone and became many movies, like Peter Rabbit, Alice and the White Rabbit, Dorothy and Toto, the Scarecrow, the Tin Man, Pinocchio, Little Red Riding Hood, Robin Hood, Peter Pan and the Three Little Pigs, plus a night at the movies.
 - Pets, Farm animals, Wild animals, Birds, Sea animals, Bugs and crawly things, Reptiles and frogs, and Dinosaurs: more than 200 kinds of animals, from a Beagle and a Fox Lab Mix to elephants, owls, octopuses and a Tyrannosaurus. Most come in several positions, like standing, running, sitting, sleeping, eating grass, flying, perching or swimming. Choose the animal, then the position.
 - Nature and scenes: sunrise over the hills, sunsets at the beach, snowy mountains, a waterfall, a desert, a tropical island, autumn trees, the northern lights, a starry night, a coral reef and more.
@@ -115,7 +119,7 @@ Send a picture to family and friends by email or text message. Press Send when y
 
 ## For developers
 
-- `www/bookkit.js`, `www/animals.js`, `www/animals2.js`, `www/people.js`, `www/scenes.js`: the big coloring book. Animals are drawn from measurements and posed; pages are checked so every part can be touched and has a number.
+- `www/bookkit.js`, `www/animals.js`, `www/animals2.js`, `www/people.js`, `www/newbooks.js`, `www/scenes.js`: the big coloring book. Animals are drawn from measurements and posed; pages are checked so every part can be touched and has a number.
 - `www/drawing.js`: the page, the pen, shapes, colors, Draw It, the painting steps and the words that describe a picture. Every version shares it.
 - `www/app.js`: the phone, Windows and web app. `linux/main.js`: the Linux app (GJS, GTK 3).
 - `www/sounds.js`: the sound effects and pen tones, made by a small synthesizer; on Linux saved as 24-bit, 48,000 Hz stereo WAV.
