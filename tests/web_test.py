@@ -41,7 +41,7 @@ def items(pg):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path="/run/current-system/sw/bin/brave", headless=True, args=["--no-sandbox", "--mute-audio"])
+    b = p.chromium.launch(executable_path=next(b for b in ["/run/current-system/sw/bin/brave", "/run/current-system/sw/bin/google-chrome"] if __import__("os").path.exists(b)), headless=True, args=["--no-sandbox", "--mute-audio"])
     ctx = b.new_context(accept_downloads=True)
     pg = ctx.new_page()
     pg.on("pageerror", lambda e: errors.append("page error: " + str(e)))
@@ -202,8 +202,8 @@ with sync_playwright() as p:
     # the coloring book
     pg.evaluate("homePage()")
     click(pg, "Coloring book")
-    check(pg.evaluate("document.querySelector('h1').textContent") == "Coloring book" and "pictures in 17 groups" in status(pg) and pg.evaluate("BOOK.length") > 700, "coloring book list: " + status(pg)[:80])
-    check(pg.evaluate("[...document.querySelectorAll('.choices button')].length") == 17, "group buttons")
+    check(pg.evaluate("document.querySelector('h1').textContent") == "Coloring book" and "pictures in 21 groups" in status(pg) and pg.evaluate("BOOK.length") > 700, "coloring book list: " + status(pg)[:80])
+    check(pg.evaluate("[...document.querySelectorAll('.choices button')].length") == 21, "group buttons")
     pg.fill("#find", "beagle sitting")
     pg.keyboard.press("Enter")
     check(pg.evaluate("document.querySelector('h1').textContent").startswith("Pictures for") and "The first is A Beagle Sitting" in status(pg), "find: " + status(pg)[:120])
