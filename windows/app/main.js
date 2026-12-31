@@ -4,16 +4,18 @@
 // Photos screen saver's folder.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
-const { app, BrowserWindow, Menu, ipcMain, session, protocol, net, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, session, utilityProcess, protocol, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { execFile } = require("child_process");
-const { pathToFileURL } = require("url");
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 if (!app.requestSingleInstanceLock()) app.quit();
-let win = null;
+let win = null, voices = null, starts = 0;
+const waiting = new Map();
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 const WWW = path.join(__dirname, "www");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png" };
 const PICS = () => path.join(app.getPath("pictures"), "Awesome Blind Artists");
 function writePng(name, dataUrl, sub) {
   const dir = sub ? path.join(PICS(), sub) : PICS();
@@ -60,11 +62,26 @@ ipcMain.on("sendPicture", (e, kind, to, subject, body, name, data) => {
   });
   e.returnValue = "Your email program is opening with your words and the picture. If the picture is not attached, it is " + path.basename(file) + " in the folder " + path.dirname(file) + ": attach it from there. Then press Send.";
 });
+// voices.js makes the Piper voices in a process of its own, so that the window never has to wait.
+function answer(m) { waiting.delete(m.id); if (win && !win.isDestroyed()) win.webContents.send("voice", m.id, m.wav || null, m.ms || 0); }
+function startVoices() {
+  starts++;
+  voices = utilityProcess.fork(path.join(__dirname, "voices.js"), [], { cwd: path.join(__dirname, "voices"), serviceName: "Awesome Blind Artists voices", stdio: "ignore" });
+  voices.on("message", answer);
+  voices.on("exit", () => {
+    voices = null; if (!win || win.isDestroyed()) return;
+    if (starts < 6) { startVoices(); waiting.forEach(ask => voices.postMessage(ask)); } else waiting.forEach((_a, id) => answer({ id: id }));
+  });
+}
+ipcMain.on("make", (_e, ask) => { if (!voices) { answer({ id: ask.id }); return; } waiting.set(ask.id, ask); voices.postMessage(ask); });
+ipcMain.on("drop", (_e, id) => { waiting.forEach((_a, k) => { if (k <= id) waiting.delete(k); }); if (voices) voices.postMessage({ drop: id }); });
 app.whenReady().then(() => {
+  startVoices();
   protocol.handle("app", req => {
     const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));
     if (!p.startsWith(WWW + path.sep)) return new Response("Not found", { status: 404 });
-    return net.fetch(pathToFileURL(p).toString());
+    // Read here, not with net.fetch: the rule below that keeps the internet out would block that too.
+    return fs.promises.readFile(p).then(b => new Response(b, { headers: { "Content-Type": TYPES[path.extname(p)] || "application/octet-stream" } }), () => new Response("Not found", { status: 404 }));
   });
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(app|blob|devtools|data):/.test(d.url) }));
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
@@ -74,7 +91,7 @@ app.whenReady().then(() => {
     { label: "&View", submenu: [{ role: "zoomIn" }, { role: "zoomOut" }, { role: "resetZoom" }, { role: "togglefullscreen" }] }
   ]));
   win = new BrowserWindow({ width: 1100, height: 860, title: "Awesome Blind Artists", icon: path.join(__dirname, "icon.ico"),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => { if (!e.url.startsWith("app://")) e.preventDefault(); });
   win.loadURL("app://drawing/index.html");
