@@ -2,7 +2,7 @@
 
 A drawing app for blind and sighted people. Draw with a computer keyboard, a mouse or a touch screen, or type what you want and press Draw It. When you are done, Awesome Blind Artists describes your picture to you: what is in it, where, and the colors.
 
-It runs on Linux, Windows, Android, and in any web browser (iPhone and iPad too). It speaks with your screen reader, or with its own voice.
+It runs on Linux, Windows, Android, and in any web browser (iPhone and iPad too). It speaks with your screen reader, or with its own natural voices: Kristin or Joe. In a web browser, the voice of your device talks.
 
 ## Drawing
 
@@ -123,8 +123,9 @@ Send a picture to family and friends by email or text message. Press Send when y
 - `www/drawing.js`: the page, the pen, shapes, colors, Draw It, the painting steps and the words that describe a picture. Every version shares it.
 - `www/app.js`: the phone, Windows and web app. `linux/main.js`: the Linux app (GJS, GTK 3).
 - `www/sounds.js`: the sound effects and pen tones, made by a small synthesizer; on Linux saved as 24-bit, 48,000 Hz stereo WAV.
-- Tests: `gjs tests/test_drawing.js` (run by nix-build), `tests/web_test.sh` (hidden browser), `tests/linux_selftest.sh` (hidden screen, private settings).
-- Android: `cd mobile/android && nix-shell sdk.nix --run ./build.sh`. Windows: `nix-shell -p curl unzip zip nsis librsvg imagemagick python3 --run windows/build.sh`.
+- Tests: `gjs tests/test_drawing.js` (run by nix-build), `tests/web_test.sh` (hidden browser), `tests/linux_selftest.sh` (hidden screen, private settings, both voices), `tests/voice_windows.js` (the Windows voices).
+- Android: `cd mobile/android && nix-shell sdk.nix --run ./build.sh`. Windows: `nix-shell -p curl unzip zip nsis librsvg imagemagick python3 gnutar bzip2 --run windows/build.sh`.
+- The voices are Piper voices, made on the computer or phone itself, with no internet. `www/voice.js` cuts the words into short pieces, `linux/voice_helper.py` and `windows/app/voices.js` make them. See [VOICES.md](VOICES.md).
 
 ## License
 

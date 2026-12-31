@@ -17,9 +17,10 @@ const NAME = "Awesome Blind Artists";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("AWESOME_ARTISTS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("AWESOME_ARTISTS_SILENT");   // tests: no speech, no sound
+const FAKE_SINK = !!GLib.getenv("AWESOME_ARTISTS_FAKE_SINK");   // tests: the voices are made and played, but not to the speakers
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "newbooks.js", "scenes.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText, bookAnimals, poseWords })");
+const NS = (0, eval)(["sounds.js", "drawing.js", "bookkit.js", "animals.js", "animals2.js", "people.js", "newbooks.js", "scenes.js", "voice.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  "\n;({ VERSION, AAVoice, SK, PAGE, STEP, BIG_STEP, COLORS, SHAPES, SIZES, WIDTHS, PAGE_COLORS, HELP_TEXT, colorName, colorHex, colorOf, shapeName, cycle, clamp, newPicture, fixPicture, addShape, addText, startStroke, addPoint, History, placeWords, cursorWords, keypadSpot, itemsAt, hereWords, itemName, center, describePicture, describeText, drawFromWords, drawItWords, newSave, fixSave, storePicture, pictureLine, paintOps, fitPage, COLOR_KEYS, colorForKey, keyForColor, colorKeyWords, colorChoices, applyColor, SIGN_CORNERS, signPicture, BOOK, bookPage, newBookPicture, bookParts, partWords, partAt, nextUncolored, colorPart, uncolorPart, outline, cap, BOOK_GROUPS, bookGroup, legendWords, numberColor, joinWords, BOOK_GROUP_ABOUT, bookGroupItems, bookSetPages, bookItemWords, bookGroupWords, findBookPages, randomBookPage, describeText, bookAnimals, poseWords })");
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-blind-artists"]);
 // Profiles and drawings saved before the app was called awesome-blind-artists move to the new folder once.
@@ -31,7 +32,7 @@ const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "awesome-bl
 })();
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
 const PICTURES = GLib.build_filenamev([GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.build_filenamev([GLib.get_home_dir(), "Pictures"]), "Awesome Blind Artists"]);
-const DEFAULTS = { speech: true, speakMenus: null, rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
+const DEFAULTS = { speech: true, speakMenus: null, voice: "kristin", rate: 165, sounds: true, effectsVolume: 70, tones: true, large: false, contrast: false, signature: "", autoSign: false, signCorner: "bottomright", signColor: "black" };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st)); GLib.chmod(PROFILES, 0o600); } catch (e) { /* not saved */ } }
 // ---- Email sent by the app itself (no email program, no phone): the account is kept for this computer, readable only by its owner.
@@ -92,6 +93,7 @@ function fillSettings(s) {
   s = s || {};
   for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k];
   for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k];
+  if (!NS.AAVoice.VOICES[s.voice]) s.voice = "kristin";
   if (s.speakMenus === null) s.speakMenus = !screenReaderRunning();
   return s;
 }
@@ -148,12 +150,40 @@ function setScreensaver() {
 }
 
 // ---- Speech and sound effects (shared with the other Sona apps) ----------------------------------------
+// The voices: voice_helper.py makes each piece with Piper, and one player plays them in order.
 class Speaker {
-  constructor() { this.pipe = null; this.proc = null; if (SILENT) return; try { this.proc = Gio.Subprocess.new(["python3", GLib.build_filenamev([HERE, "speak_helper.py"])], Gio.SubprocessFlags.STDIN_PIPE); this.pipe = this.proc.get_stdin_pipe(); } catch (e) { this.proc = null; } }
-  send(line) { if (!this.pipe) return; try { this.pipe.write_all(new TextEncoder().encode(line + "\n"), null); } catch (e) { this.pipe = null; } }
-  say(text, urgent, rate) { this.send("SAY " + Math.round(rate || 165) + " " + (urgent ? 1 : 0) + " 0 " + String(text).replace(/\s+/g, " ")); }
-  stop() { this.send("STOP"); }
-  close() { this.stop(); if (this.proc) this.proc.force_exit(); }
+  constructor(settings) {
+    this.settings = settings; this.id = 0; this.queue = []; this.now = null; this.said = []; this.failed = 0; this.kind = "";
+    if ((SILENT && !FAKE_SINK) || !Gst) return;
+    try {
+      this.dir = GLib.dir_make_tmp("awesome-blind-artists-XXXXXX");
+      let argv = ["python3", GLib.build_filenamev([HERE, "voice_helper.py"]), this.dir];
+      try { const c = {}; readText(GLib.build_filenamev([HERE, "natural_voices.cfg"])).split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) c[l.slice(0, i)] = l.slice(i + 1); }); if (c.helper) argv = [c.helper, this.dir, c.kristin, c.joe]; } catch (e) { /* no Piper here: eSpeak talks */ }
+      this.proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
+      this.pipe = this.proc.get_stdin_pipe(); this.lines = new Gio.DataInputStream({ base_stream: this.proc.get_stdout_pipe() }); this.listen();
+      this.pb = Gst.ElementFactory.make("playbin", null); if (FAKE_SINK) this.pb.set_property("audio-sink", Gst.ElementFactory.make("fakesink", null));
+      this.bus = this.pb.get_bus(); this.bus.add_signal_watch();
+      this.bus.connect("message", (_b, m) => { if (m.type === Gst.MessageType.EOS || m.type === Gst.MessageType.ERROR) { if (m.type === Gst.MessageType.ERROR) this.failed++; this.pb.set_state(Gst.State.NULL); if (this.now) this.said.push(this.now.text); if (this.said.length > 200) this.said.shift(); this.now = null; this.next(); } });
+    } catch (e) { logError(e); this.pipe = null; }
+  }
+  listen() {
+    this.lines.read_line_async(0, null, (src, res) => {
+      let line = null; try { [line] = src.read_line_finish_utf8(res); } catch (e) { return; }
+      if (line === null || this.closed) return;
+      try { const m = JSON.parse(line); if (m.voices) this.kind = m.voices; else { const q = this.queue.find(q => q.id === m.id); if (q) { q.path = m.path; q.ready = true; this.next(); } } } catch (e) { logError(e); }
+      this.listen();
+    });
+  }
+  next() {
+    if (this.now || !this.queue.length || !this.queue[0].ready) return;
+    const q = this.queue.shift(); if (!q.path) { this.failed++; this.next(); return; }
+    this.now = q; this.pb.set_property("uri", GLib.filename_to_uri(q.path, null)); this.pb.set_state(Gst.State.PLAYING);
+  }
+  send(o) { if (!this.pipe) return; try { this.pipe.write_all(new TextEncoder().encode(JSON.stringify(o) + "\n"), null); } catch (e) { this.pipe = null; } }
+  // rate: 165 is normal.
+  say(text, urgent, rate) { if (!this.pipe) return; if (urgent) this.stop(); for (const t of NS.AAVoice.split(text)) { const q = { id: ++this.id, text: t }; this.queue.push(q); this.send({ id: q.id, who: this.settings().voice, speed: Math.round((rate || 165) / 1.65), text: t }); } }
+  stop() { if (!this.pipe) return; this.queue = []; this.now = null; this.pb.set_state(Gst.State.NULL); this.send({ drop: this.id }); }
+  close() { this.stop(); this.closed = true; if (this.bus) this.bus.remove_signal_watch(); if (this.pipe) try { this.pipe.close(null); } catch (e) { /* gone */ } }
 }
 class Effects {
   constructor(settings) {
@@ -182,7 +212,7 @@ class Win {
   constructor(app) {
     this.store = loadStore(); this.user = null; this.signedIn = false;
     this.settings = fillSettings({}); this.guestSave = NS.newSave();
-    this.speaker = new Speaker(); this.fx = new Effects(this.settings);
+    this.speaker = new Speaker(() => this.settings); this.fx = new Effects(this.settings);
     this.pic = null; this.hist = new NS.History();
     this.T = { x: 50, y: 50, pen: false, stroke: null, tool: "pen", mode: "draw", color: "black", shape: "circle", size: "medium", width: "medium", fill: true, typing: null };
     this.win = new Gtk.ApplicationWindow({ application: app, title: NAME, default_width: 1100, default_height: 860 });
@@ -915,6 +945,10 @@ class Win {
     const check = (label, key, desc, after) => { const c = Gtk.CheckButton.new_with_mnemonic(label); c.set_active(!!st[key]); this.name(c, label.replace(/_/g, ""), desc); c.connect("toggled", () => { st[key] = c.get_active(); this.persist(); if (after) after(); this.say(label.replace(/_/g, "") + (st[key] ? " on." : " off."), true); }); items.push(c); return c; };
     check("The app's _voice", "speech", "Says what happens. Turn it off if your screen reader reads enough", () => { if (!st.speech) this.speaker.stop(); });
     check("Read each _button as you move", "speakMenus", "Off when a screen reader already does this");
+    const who = Object.keys(NS.AAVoice.VOICES), vc = new Gtk.ComboBoxText({ hexpand: true }); who.forEach(k => vc.append(k, NS.AAVoice.VOICES[k])); vc.set_active_id(st.voice);
+    vc.connect("changed", () => { st.voice = vc.get_active_id() || "kristin"; this.persist(); this.say("Hello, my name is " + NS.AAVoice.VOICES[st.voice].split(",")[0] + ". I will read to you.", true); });
+    const vl = Gtk.Label.new_with_mnemonic("_Who talks:"); vl.set_mnemonic_widget(vc); this.name(vc, "Who talks", "Two natural voices to choose from"); this.voiceChoice = vc;
+    const vb = new Gtk.Box({ spacing: 8 }); vb.pack_start(vl, false, false, 0); vb.pack_start(vc, true, true, 0); items.push(vb);
     const rate = new Gtk.Scale({ orientation: Gtk.Orientation.HORIZONTAL, adjustment: new Gtk.Adjustment({ lower: 90, upper: 330, step_increment: 10, page_increment: 30, value: st.rate }), digits: 0, hexpand: true });
     rate.connect("value-changed", () => { st.rate = Math.round(rate.get_value()); this.persist(); });
     const rl = Gtk.Label.new_with_mnemonic("Voice _speed:"); rl.set_mnemonic_widget(rate); this.name(rate, "Voice speed", "Words a minute");
@@ -1066,11 +1100,25 @@ function selfTest(w) {
   print("SELFTEST OK " + path);
   w.quit();
 }
+// A second check: the real voices, played into nowhere.
+function voiceTest(w) {
+  const sp = w.speaker, t0 = () => GLib.get_monotonic_time() / 1000, began = t0(); let step = 0, t = 0, first = 0;
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+    const fail = m => { print("VOICE FAILED " + m + " said " + JSON.stringify(sp.said)); w.quit(); return false; };
+    if (t0() - began > 45000) return fail("too slow, step " + step);
+    if (step === 0 && sp.kind) { if (sp.kind !== "natural") return fail("not Piper"); w.settings.voice = "joe"; sp.said = []; sp.say("Welcome. This is Joe, and he reads a whole sentence.", true); w.settings.voice = "kristin"; sp.say("Now Kristin reads another whole sentence.", false); step = 1; }
+    else if (step === 1 && sp.said.length === 2) { sp.said = []; for (let i = 0; i < 60; i++) sp.say("Line number " + i + " that nobody waits for.", true); t = t0(); sp.say("Middle.", true); step = 2; }
+    else if (step === 2 && sp.said.indexOf("Middle!") >= 0) { first = t0() - t; if (sp.said.length > 3) return fail("old lines were not dropped"); sp.said = []; t = t0(); sp.say("Middle.", true); step = 3; }
+    else if (step === 3 && sp.said.length) { const again = t0() - t; if (sp.failed) return fail(sp.failed + " pieces failed"); print("VOICE OK Piper, both voices, a new word in " + Math.round(first) + " ms, a known word in " + Math.round(again) + " ms"); w.quit(); return false; }
+    return true;
+  });
+}
 const app = new Gtk.Application({ application_id: APP_ID, flags: Gio.ApplicationFlags.FLAGS_NONE });
 let main = null;
 app.connect("activate", () => {
   if (main) { main.win.present(); return; }
   main = new Win(app);
+  if (GLib.getenv("AWESOME_ARTISTS_VOICETEST")) voiceTest(main);
   if (GLib.getenv("AWESOME_ARTISTS_SELFTEST")) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { try { selfTest(main); } catch (e) { print("SELFTEST FAILED " + e + "\n" + e.stack); main.quit(); } return false; });
 });
 app.run([System.programInvocationName].concat(ARGV));
