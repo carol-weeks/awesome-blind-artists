@@ -35,13 +35,13 @@ Use the up and down arrows, then Enter, or press the choice's number. Escape goe
 
 ## Coloring book
 
-A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are almost 900 original pictures in 21 groups:
+A coloring book that blind and sighted people can use with the keyboard. On the home page, press Coloring book. There are more than 950 original pictures in 21 groups:
 
 - Princesses: new princesses and ones from old fairy tales, like Cinderella at the ball, Snow White, Sleeping Beauty, Rapunzel, the Princess and the Pea, the Frog Prince, the Little Mermaid, the Snow Queen and Thumbelina.
 - Princes: princes with swords, shields, capes, horses, a friendly dragon, and the Prince and the Pauper.
 - Cartoon friends: the Sona Toon School cast, like Biscuit the Mystery Pup, Pip the Songbird, Jasper Jackrabbit, Patch and Button, Professor Hoot and Melody Mouse.
-- Race car friends: Plum Dandy, Marigold Dash, Minty Scoop, Boomer Bluff and Pebble, five new race cars, each in eight positions: racing, jumping off a ramp, doing a wheelie, climbing a hill, splashing in the mud, sleeping, smiling at you and winning.
-- Party game friends: Lantern Lake, a new make-believe party board game, with a red panda, a badger, a wombat and a firefly.
+- Race car friends: eleven original race cars, Plum Dandy, Marigold Dash, Minty Scoop, Boomer Bluff, Pebble, Paige Shelby, Flurry, Whisk, Tamarind, Dozy Loaf and Halo, each in eight positions: racing, jumping off a ramp, doing a wheelie, climbing a hill, splashing in the mud, sleeping, smiling at you and winning. There are also pictures of Pinwheel Town, where they live.
+- Party game friends: Lantern Lake, a make-believe party board game, with a red panda, a badger, a wombat, a frog, a hedgehog, an owl, a grumbling goose and a firefly, little games, and three game boards.
 - Kind little friends: four new small friends, Posy, Theo, Imani and Wren, being kind. Every page has a kind thought.
 - Native American heritage: homes, canoes, gardens, pottery, weaving, beadwork, baskets, music, games and animals. Each page names the nation it comes from. The patterns are new, and sacred things are left out on purpose.
 - Storybooks and movie classics: characters from old storybooks that are free for everyone and became many movies, like Peter Rabbit, Alice and the White Rabbit, Dorothy and Toto, the Scarecrow, the Tin Man, Pinocchio, Little Red Riding Hood, Robin Hood, Peter Pan and the Three Little Pigs, plus a night at the movies.
